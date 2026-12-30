@@ -345,8 +345,8 @@
                 <li><strong>Wall 3 — East (White, 270×310)</strong> — Lintel (15H×13D), NE pillar (12.5×12.5), Tube (108.5×3 at 240↑), 1.5T AC (81.5×27, 4 below lintel), <strong>Board D</strong> (9W×22H×6D at 58↑) fed from the AC by a black <em>Himlite 2.5 sq mm × 4 Core Round Cable 1100V</em> in a single L.</li>
                 <li><strong>Wall 4 — North (White, 333×310)</strong> — Lintel (15H×13D), <strong>Ventilator</strong> (43.5×25.5, covered due to AC, no border), 82 loft, 8 chajja. <strong>#87CEEB Door</strong> (103×205, 4cm chowkhat, hinged on the W1 side, opens inward), <strong>#87CEEB 3-Door Window</strong> (91.5×115 at 90↑), and <strong>Cemented Almirah</strong> (194.5→333, 50D outer / 47D inner).</li>
                 <li><strong>Ceiling Fan (Center)</strong> — Windle Pro Ultra High Speed White, 1200 mm, 3 blades. See the <em>Ceiling Plan</em> tab.</li>
-                <li><strong>Floor (white-cement mosaic, floor + skirting)</strong> — 13 cm plain mosaic from the skirting, pillar-skirting and cemented-almirah faces; 5.5 cm border; 35 cm diamonds; 0.5 cm dark green-black glass strips; stone chips. The cemented almirah base is plain mosaic. See the <em>Floor Mosaic</em> tab.</li>
-                <li><strong>Furniture (drag in 3D, 🔓/🔒 lock)</strong> — <strong>Wooden Almirah</strong> (90×42.5×179H incl. 12 legs; crown on 3 sides, no back crown). <strong>Desk set</strong> (PC table 93×62.5×80.5H + chair, move together). <strong>Bed</strong>: King 205×181×42.5 (no legs, no headboard) or Single 183×97.5×51 (18 legs + 33 box). Default: King on the east wall (W3); almirah and desk set on the west wall (W1).</li>
+                <li><strong>Floor (white-cement mosaic, floor + skirting)</strong> — 13 cm plain mosaic from the skirting, pillar-skirting and cemented-almirah faces; 5.5 cm border; 35 cm diamonds; 0.5 cm dark green-black glass strips; stone chips. <strong>Skirting (all walls) and the cemented almirah base (base slab + skirting strip) carry the same plain white-cement mosaic with stone chips</strong> (3D and 2D; switch under Design → Floor). See the <em>Floor Mosaic</em> tab.</li>
+                <li><strong>Furniture (drag in 3D, 🔓/🔒 lock)</strong> — <strong>Wooden Almirah</strong> (90×42.5×179H incl. 12 legs; crown on 3 sides, no back crown). <strong>Table</strong> (PC table 93×62.5×80.5H) and <strong>Chair</strong> are separate pieces: with Multi-select OFF each moves on its own; with Multi-select ON (or Shift-click) select both and they move together. <strong>Bed</strong>: King 205×181×42.5 (no legs, no headboard) or Single 183×97.5×51 (18 legs + 33 box). Default: King on the east wall (W3); almirah, table and chair on the west wall (W1).</li>
               </ul>
             </div>
           </div>
@@ -639,6 +639,10 @@ function addSvgDefs(svg) {
     mk('pillarHatch', 8, -45, '#cbd5e1', '#64748b', 2),
     mk('lintelHatch', 8, 0, '#dbe3ec', '#94a3b8', 1.5, true)
   );
+  /* flat grey fill for the cemented-almirah base slab (replaced by mosaic in the add-on) */
+  const almBasePat = svgEl('pattern', { id: 'almBase', width: 8, height: 8, patternUnits: 'userSpaceOnUse' });
+  almBasePat.append(svgEl('rect', { width: 8, height: 8, fill: '#94a3b8' }));
+  defs.append(almBasePat);
   svg.append(defs);
 }
 function drawDimH(parent, x1, x2, y, label, color = '#475569', fontSize = 11) {
@@ -889,7 +893,7 @@ function drawWall4Body(svg, s, x0, y0, sc, compact = false) {
   const aInX = aX + aLW, aInW = s.almInnerW * sc;
   svg.append(svgEl('rect', { x: aInX, y: aY, width: aInW, height: aH, fill: '#f8fafc', stroke: '#475569', 'stroke-width': 1.2 }));
   if (s.skirtH > 0) svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH + s.skirtH), width: aInW, height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#64748b', 'stroke-width': 0.9 }));
-  svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH), width: aInW, height: s.almBaseH * sc, fill: '#94a3b8', stroke: '#334155', 'stroke-width': 1.2 }));
+  svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH), width: aInW, height: s.almBaseH * sc, fill: 'url(#almBase)', stroke: '#334155', 'stroke-width': 1.2 }));
   const s1Bot = s.almBaseH + s.almBotH, s1Top = s1Bot + s.almSlab1T;
   svg.append(svgEl('rect', { x: aInX, y: wy(s1Top), width: aInW, height: s.almSlab1T * sc, fill: '#cbd5e1', stroke: '#334155', 'stroke-width': 1.4 }));
   const divX = aInX + s.almLeftSecW * sc;
@@ -1806,13 +1810,13 @@ updateAll();
 </script>
 
 <script>
-/* ===== v7.3 FINAL ADD-ON for v6.1. Paste ONCE after the v6.1 main script tag, before body tag. Remove every older add-on. ===== */
+/* ===== v7.4 ADD-ON for v6.1 (v7.3 + separate Table / Chair + mosaic skirting). Paste ONCE after the v6.1 main script tag, before body tag. Remove every older add-on. ===== */
 (function () {
 'use strict';
 const HAS = typeof THREE !== 'undefined' && typeof renderer !== 'undefined' && !!renderer;
-if (!HAS) { console.warn('v7.3: 3D not available'); return; }
-const KEY = 'roomDesignV73';
-const guard = f => { try { return f(); } catch (e) { console.warn('v7.3', e); } };
+if (!HAS) { console.warn('v7.4: 3D not available'); return; }
+const KEY = 'roomDesignV73';   /* same key: older saved designs keep loading */
+const guard = f => { try { return f(); } catch (e) { console.warn('v7.4', e); } };
 
 /* ---------- helpers ---------- */
 const R = s => { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -1835,25 +1839,50 @@ const TUBES = [['orig', 'Original tube'], ['linear', 'Slim linear LED profile'],
 const ACCS = [['none', 'None'], ['linpend', 'Linear pendant'], ['halo', 'Halo ring pendant'], ['dome', 'Dome pendant'], ['spots', 'Recessed COB spots'], ['track', 'Ceiling magnetic track'], ['globes', 'Glass globe cluster']];
 const LM_DEF = { bulb: { orig: 800, sconce: 600, globe: 800, rattan: 600, bar: 700 }, tube: { orig: 1800, linear: 1500, magnetic: 1600, washer: 1200, rgbic: 400 },
   accent: { linpend: 2400, halo: 1800, dome: 900, spots: 2500, track: 1800, globes: 1500 }, cove: 700, frame: 700 };
-const LABEL = { alm: 'Wooden almirah', desk: 'Desk set', bed: 'Bed' };
-const ITEMS = [['alm', 'Wooden almirah'], ['desk', 'Desk set (table + chair)'], ['bed', 'Bed']];
+/* table and chair are now two separate movable pieces */
+const LABEL = { alm: 'Wooden almirah', table: 'Table', chair: 'Chair', bed: 'Bed' };
+const ITEMS = [['alm', 'Wooden almirah'], ['table', 'Table'], ['chair', 'Chair'], ['bed', 'Bed']];
 const WIDX = { C: 0, W2: 1, W1: 2, W3: 3, W4: 4 };
 const nameOf = (arr, k) => (arr.find(a => a[0] === k) || [0, k])[1];
 const pdef = w => Object.assign({ type: 'none', variant: 0, c1: '#34363a', c2: '#c9a46c' }, REG[w]);
-const DEF_ITEMS = () => ({ alm: { dx: -125, dy: -187.75, rot: 90 }, desk: { dx: -270.5, dy: 31, rot: 180 }, bed: { dx: 0, dy: 0, rot: 0 } });
+
+/* chair centre sits this far from the table centre along the table's depth axis (cm) */
+const chairOff = () => FURN.table.d / 2 + FURN.chair.gapToTable + FURN.chair.seat / 2;
+const r2 = v => Math.round(v * 100) / 100;
+/* chair offsets that reproduce a rigid "desk set" transform (table offsets + rotation) */
+function chairFromTable(t) {
+  const a = (t.rot || 0) * Math.PI / 180, v = chairOff();
+  return { dx: r2(t.dx + v - v * Math.cos(a)), dy: r2(t.dy - v * Math.sin(a)), rot: t.rot || 0 };
+}
+const DEF_ITEMS = () => {
+  const table = { dx: -270.5, dy: 31, rot: 180 };
+  return { alm: { dx: -125, dy: -187.75, rot: 90 }, table, chair: chairFromTable(table), bed: { dx: 0, dy: 0, rot: 0 } };
+};
 const DEF = () => ({
   items: DEF_ITEMS(), bed: 'king', locked: false, labels: true,
   paint: { W1: '#ffffff', W2: '#fde047', W3: '#ffffff', W4: '#ffffff', C: '#ffffff' },
   panel: { W1: pdef('W1'), W2: pdef('W2'), W3: pdef('W3'), W4: pdef('W4') },
   lights: { bulb: 'orig', tube: 'orig', accent: 'none', at: 'bed', cove: false, frame: false, strip: '#ffd9a0' },
-  lm: { apply: true, on: {}, val: {} }, floor: { chips: 'all' }
+  lm: { apply: true, on: {}, val: {} }, floor: { chips: 'all', skirt: 'mosaic' }
 });
 
 /* ---------- saved state ---------- */
 let D = DEF();
 const merge = (t, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && t[k] && typeof t[k] === 'object') merge(t[k], s[k]); else t[k] = s[k]; } return t; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (_) {} };
-const norm = () => { if (!BED[D.bed]) D.bed = 'king'; };
+const norm = () => {
+  if (!BED[D.bed]) D.bed = 'king';
+  /* migrate an older saved "desk set" into separate table + chair (chair keeps its place) */
+  const it = D.items;
+  if (it.desk) {
+    it.table = { dx: it.desk.dx, dy: it.desk.dy, rot: it.desk.rot };
+    it.chair = chairFromTable(it.table);
+    delete it.desk;
+  }
+  if (!it.table) it.table = DEF_ITEMS().table;
+  if (!it.chair) it.chair = chairFromTable(it.table);
+  if (D.floor.skirt !== 'grey') D.floor.skirt = 'mosaic';
+};
 const applyBed = () => { const b = BED[D.bed]; FURN.bed.l = b.l; FURN.bed.w = b.w; FURN.bed.h = b.h; FURN.bed.legH = b.leg; FURN.bed.boxH = +(b.h - b.leg).toFixed(2); };
 try { const r = localStorage.getItem(KEY); if (r) D = merge(DEF(), JSON.parse(r)); } catch (_) {}
 norm(); applyBed();
@@ -1922,6 +1951,59 @@ makeFloorTexture = function (s) {
   ctx.stroke(); ctx.restore();
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; tex.userData.keep = true; tex.userData.key = key;
   return (floorTex = tex);
+};
+
+/* ---------- skirting + cemented-almirah base: plain white-cement mosaic (3D) ---------- */
+let skirtTexObj = null;
+function skirtTex() {
+  if (skirtTexObj) return skirtTexObj;
+  const S = 240, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'); c.fillStyle = BASE; c.fillRect(0, 0, S, S); scatter(c, S, S, 1260, 4, 5);   /* same chip density as the floor, no diamonds / glass */
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.userData.keep = true;
+  return (skirtTexObj = t);
+}
+/* every box in the skirting grey (#94a3b8): wall skirtings on W1/W2/W3/W4-window, almirah base slab and almirah skirting strip */
+function applySkirtMosaic() {
+  if (D.floor.skirt === 'grey') return;
+  const mat = new THREE.MeshStandardMaterial({ map: skirtTex(), roughness: 0.55 });
+  const old = new Set(), TILE = 60;
+  wallGroup.traverse(m => {
+    if (!m.isMesh || !m.geometry || m.geometry.type !== 'BoxGeometry') return;
+    const c = m.material && m.material.color;
+    if (!c || c.getHex() !== 0x94a3b8) return;
+    const p = m.geometry.parameters, uv = m.geometry.attributes.uv;
+    const dims = [[p.depth, p.height], [p.depth, p.height], [p.width, p.depth], [p.width, p.depth], [p.width, p.height], [p.width, p.height]];  /* +x -x +y -y +z -z */
+    const ou = (m.position.x * 0.0173) % 1, ov = (m.position.z * 0.0291 + m.position.y * 0.011) % 1;
+    for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) {
+      const i = f * 4 + v;
+      uv.setXY(i, uv.getX(i) * dims[f][0] / TILE + ou, uv.getY(i) * dims[f][1] / TILE + ov);
+    }
+    uv.needsUpdate = true;
+    old.add(m.material); m.material = mat;
+  });
+  old.forEach(o => o.dispose());
+}
+/* 2D elevations: same mosaic replaces the grey hatch on skirting + almirah base */
+let skirtPatUrl = null;
+function skirtPatternUrl() {
+  if (skirtPatUrl) return skirtPatUrl;
+  const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'); c.fillStyle = BASE; c.fillRect(0, 0, S, S); scatter(c, S, S, 130, 7, 5);
+  return (skirtPatUrl = cv.toDataURL());
+}
+const baseDefs = addSvgDefs;
+addSvgDefs = function (svg) {
+  baseDefs(svg);
+  if (D.floor.skirt === 'grey') return;
+  guard(() => {
+    ['skirtHatch', 'almBase'].forEach(id => {
+      const old = svg.querySelector('#' + id); if (!old) return;
+      const p = svgEl('pattern', { id, width: 48, height: 48, patternUnits: 'userSpaceOnUse' });
+      p.append(svgEl('image', { href: skirtPatternUrl(), x: 0, y: 0, width: 48, height: 48 }));
+      old.replaceWith(p);
+    });
+  });
 };
 
 /* ---------- wall panels and wallpapers ---------- */
@@ -2031,11 +2113,12 @@ function wrapItems() {
     applyItem(key);
   };
   mk('alm', [al], [[X(al) - FA.crownW / 2, Y(al) - FA.d / 2 - FA.crownFrontOver, X(al) + FA.crownW / 2, Y(al) + FA.d / 2]], FA.h);
-  mk('desk', [tb, ch], [[X(tb) - FT.d / 2, Y(tb) - FT.l / 2, X(tb) + FT.d / 2, Y(tb) + FT.l / 2], [X(ch) - 25, Y(ch) - 25, X(ch) + 25, Y(ch) + 25]], 122);
+  mk('table', [tb], [[X(tb) - FT.d / 2, Y(tb) - FT.l / 2, X(tb) + FT.d / 2, Y(tb) + FT.l / 2]], FT.h);
+  mk('chair', [ch], [[X(ch) - 25, Y(ch) - 25, X(ch) + 25, Y(ch) + 25]], FURN.chair.h);
   mk('bed', [bd], [[X(bd) - FB.l / 2, Y(bd) - FB.w / 2, X(bd) + FB.l / 2, Y(bd) + FB.w / 2]], FB.h);
 }
 function applyItem(k) {
-  const o = items[k], it = D.items[k]; if (!o) return;
+  const o = items[k], it = D.items[k]; if (!o || !it) return;
   o.w.position.set(o.piv.x - it.dx, 0, o.piv.z + it.dy);
   o.w.rotation.y = it.rot * Math.PI / 180;
 }
@@ -2047,6 +2130,8 @@ function fpOf(k) {
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   });
 }
+/* table and chair may overlap: a chair is meant to be tucked under its table */
+const pairOK = (a, b) => (a === 'table' && b === 'chair') || (a === 'chair' && b === 'table');
 function checkClash() {
   clash = new Set(); const out = [], seen = new Set(), keys = Object.keys(items);
   if (!lastS || !keys.length) { warns = []; return; }
@@ -2067,6 +2152,7 @@ function checkClash() {
     });
   });
   for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+    if (pairOK(keys[i], keys[j])) continue;
     if (fpOf(keys[i]).some(a => fpOf(keys[j]).some(b => ov(a, b)))) add(keys[i], LABEL[keys[i]] + ' ⟷ ' + LABEL[keys[j]]);
   }
   warns = out;
@@ -2089,8 +2175,8 @@ function updateHelpers() {
 function refresh() { checkClash(); updateHelpers(); warnBox(); }
 function hintSet() {
   const h = vp.querySelector('.hint-3d'); if (!h) return;
-  h.textContent = Object.keys(items).length ? 'Drag furniture to move · drag empty space to orbit · right-drag pan · wheel zoom · v7.3'
-    : '⚠ v7.3 loaded but furniture group not found (is this v6.1?)';
+  h.textContent = Object.keys(items).length ? 'Drag furniture to move (table and chair move separately unless Multi-select is ON) · drag empty space to orbit · right-drag pan · wheel zoom · v7.4'
+    : '⚠ v7.4 loaded but furniture group not found (is this v6.1?)';
 }
 
 /* ---------- picking and dragging (3D only) ---------- */
@@ -2111,8 +2197,9 @@ vp.addEventListener('pointerdown', e => {
   if (!k) { down = { x: e.clientX, y: e.clientY }; return; }
   if (D.locked) { toast('🔒 Furniture is locked: unlock it to move it'); return; }
   e.stopPropagation(); e.preventDefault();
-  if (e.shiftKey || e.ctrlKey || e.metaKey || multi) { if (sel.has(k)) sel.delete(k); else sel.add(k); }
-  else if (!sel.has(k)) sel = new Set([k]);
+  const group = e.shiftKey || e.ctrlKey || e.metaKey || multi;
+  if (group) { if (sel.has(k)) sel.delete(k); else sel.add(k); }   /* Multi-select ON (or Shift/Ctrl): build a group */
+  else sel = new Set([k]);                                          /* Multi-select OFF: only the clicked piece moves */
   refresh();
   if (!sel.has(k)) return;
   const p = floorPt(e); if (!p) return;
@@ -2175,7 +2262,7 @@ function buildLights(s) {
 function ctr(k) { if (!items[k]) return [166.5, 135]; const r = fpOf(k)[0]; return [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; }
 function placeAccent() {
   if (!accentG || !lastS) return;
-  const c = D.lights.at === 'west' ? [80, 135] : ctr(D.lights.at === 'desk' ? 'desk' : 'bed');
+  const c = D.lights.at === 'west' ? [80, 135] : ctr(D.lights.at === 'desk' ? 'table' : 'bed');
   accentG.position.set(lastS.wall2W / 2 - c[0], lastS.wallH, c[1]); dirtyFlag = true;
 }
 function buildStrips(s) {
@@ -2273,6 +2360,7 @@ function rebuild(s) {
   clearHelpers(); disposeTree(wallGroup);
   base3D(s); lastS = s;
   guard(() => applyPaint(s));
+  guard(applySkirtMosaic);
   guard(() => ['W1', 'W2', 'W3', 'W4'].forEach(w => addPanel(w, s)));
   guard(wrapItems);
   guard(() => { buildLights(s); buildStrips(s); });
@@ -2291,7 +2379,7 @@ function drawPlanFurniture(s) {
   const sc = Math.min(540 / Math.max(s.wall2W, 1), 460 / Math.max(s.wallW, 1));
   const rw = s.wall2W * sc, rh = s.wallW * sc, x0 = (740 - rw) / 2, y0 = 105;
   const P = (X, Y) => [x0 + X * sc, y0 + rh - Y * sc];
-  const col = { alm: ['#92400e', 'rgba(180,83,9,.22)'], desk: ['#1e40af', 'rgba(30,64,175,.14)'], bed: ['#0f766e', 'rgba(13,148,136,.16)'] };
+  const col = { alm: ['#92400e', 'rgba(180,83,9,.22)'], table: ['#1e40af', 'rgba(30,64,175,.14)'], chair: ['#6d28d9', 'rgba(109,40,217,.16)'], bed: ['#0f766e', 'rgba(13,148,136,.16)'] };
   Object.keys(items).forEach(k => {
     const rs = fpOf(k);
     rs.forEach(r => { const a = P(r[0], r[3]), b = P(r[2], r[1]); svg.append(svgEl('rect', { x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], fill: col[k][1], stroke: col[k][0], 'stroke-width': 1.5 })); });
@@ -2347,7 +2435,7 @@ window.addEventListener('resize', () => { dirtyFlag = true; });
 const bar = vp.querySelector('.cam-bar');
 const warnEl = document.createElement('div'); warnEl.id = 'v73warn'; vp.appendChild(warnEl);
 const btn = (txt, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (title) b.title = title; b.onclick = fn; bar.appendChild(b); return b; };
-const bMulti = btn('Multi-select: OFF', () => setMulti(!multi), 'Select several pieces at once');
+const bMulti = btn('Multi-select: OFF', () => setMulti(!multi), 'OFF: each piece moves on its own · ON: select several pieces (e.g. table + chair) and move them together');
 const bLock = btn('', () => setLock(!D.locked), 'Lock furniture so it cannot be moved by mistake');
 const bLab = btn('', () => { D.labels = !D.labels; save(); dirtyFlag = true; syncButtons(); }, 'Wall labels and compass');
 const bLm = btn('💡 Lumens', () => toggleLm(lmEl.style.display !== 'block'), 'Lumens and lux estimate (optional)');
@@ -2373,9 +2461,10 @@ function ui() {
   const T = (k, l) => '<button data-act="tab" data-v="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + l + '</button>';
   let h = '<div class="r">' + T('layout', 'Layout') + T('walls', 'Walls') + T('lights', 'Lights') + T('floor', 'Floor') + T('file', 'File') + '<button data-act="close">✕</button></div>';
   if (tab === 'layout') {
-    h += '<p class="n">Drag furniture in the 3D view. Shift-click or Multi-select for several. The desk set (table + chair) moves together.</p>' +
+    h += '<p class="n">Drag furniture in the 3D view. <b>Multi-select OFF:</b> the table and the chair move separately. <b>Multi-select ON</b> (or Shift-click): select several pieces and move them together.</p>' +
       '<div class="r"><button data-act="lock" class="' + (D.locked ? 'on' : '') + '">' + (D.locked ? '🔒 Locked: click to unlock' : '🔓 Lock furniture') + '</button></div>' +
       '<div class="r">' + ITEMS.map(a => '<button data-act="sel" data-k="' + a[0] + '" class="' + (sel.has(a[0]) ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div>' +
+      '<div class="r"><button data-act="selDesk" title="Turns Multi-select ON and selects the table and the chair">Select table + chair</button></div>' +
       '<div class="r"><button data-act="rot">Rotate 90°</button><button data-act="resetSel">Reset selected</button><button data-act="resetAll">Reset all</button></div>' +
       '<label>Bed size ' + selb('bed', [['single', 'Single 183×97.5×51 (legs 18)'], ['king', 'King 205×181×42.5 (no legs)']], D.bed, true) + '</label>' +
       '<label>Wall labels + compass <input type="checkbox" data-p="labels"' + (D.labels ? ' checked' : '') + '></label>' +
@@ -2399,7 +2488,7 @@ function ui() {
   } else if (tab === 'lights') {
     h += '<label>Bulb (W1) ' + selb('lights.bulb', BULBS, D.lights.bulb) + '</label><label>Tube (W3) ' + selb('lights.tube', TUBES, D.lights.tube) + '</label>' +
       '<label>Ceiling accent ' + selb('lights.accent', ACCS, D.lights.accent) + '</label>' +
-      '<label>Accent position ' + selb('lights.at', [['bed', 'Over bed'], ['desk', 'Over desk'], ['west', 'West half of room']], D.lights.at) + '</label>' +
+      '<label>Accent position ' + selb('lights.at', [['bed', 'Over bed'], ['desk', 'Over table'], ['west', 'West half of room']], D.lights.at) + '</label>' +
       '<h4>Strip lights</h4><label>Edge cove, all walls <input type="checkbox" data-p="lights.cove"' + (D.lights.cove ? ' checked' : '') + '></label>' +
       '<label>Ceiling-face strip <input type="checkbox" data-p="lights.frame"' + (D.lights.frame ? ' checked' : '') + '></label>' +
       '<label>Strip colour ' + colb('lights.strip', D.lights.strip) + '</label>' +
@@ -2407,7 +2496,8 @@ function ui() {
       '<div class="r"><button data-act="lookup">Look up at ceiling</button><button data-act="lmopen">💡 Open Lumens</button></div>';
   } else if (tab === 'floor') {
     h += '<label>Stone chips ' + selb('floor.chips', [['all', 'Whole floor'], ['blocks', 'Diamond blocks only'], ['off', 'Off']], D.floor.chips) + '</label>' +
-      '<p class="n">Glass lines are dark green-black. Chips use a fixed seed, so the pattern is the same on every load.</p>';
+      '<label>Skirting &amp; almirah base ' + selb('floor.skirt', [['mosaic', 'White-cement mosaic'], ['grey', 'Plain grey (original)']], D.floor.skirt) + '</label>' +
+      '<p class="n">Glass lines are dark green-black. Chips use a fixed seed, so the pattern is the same on every load. The skirting (all walls) and the cemented-almirah base (base slab + skirting strip) carry the same plain mosaic with stone chips, in 3D and in the 2D elevations.</p>';
   } else {
     h += '<div class="r"><button data-act="export">Save design file</button><button data-act="png">Save PNG</button><button data-act="resetDesign">Reset design</button></div>' +
       '<label>Load design file <input type="file" accept="application/json" data-f="load"></label><p class="n">The design is also remembered in this browser.</p>';
@@ -2434,13 +2524,20 @@ P.addEventListener('click', e => {
   else if (a === 'pcol') { D.panel[curWall][k] = v; changed('panel'); ui(); }
   else if (a === 'strip') { D.lights.strip = v; changed('lights'); ui(); }
   else if (a === 'lock') setLock(!D.locked);
-  else if (a === 'sel') { if (locked()) return; if (sel.has(k)) sel.delete(k); else sel.add(k); refresh(); ui(); }
+  else if (a === 'sel') {
+    if (locked()) return;
+    if (multi) { if (sel.has(k)) sel.delete(k); else sel.add(k); }
+    else if (sel.size === 1 && sel.has(k)) sel.clear();
+    else sel = new Set([k]);
+    refresh(); ui();
+  }
+  else if (a === 'selDesk') { if (locked()) return; setMulti(true); sel = new Set(['table', 'chair']); refresh(); ui(); toast('Multi-select ON: table + chair now move together'); }
   else if (a === 'rot') { if (locked()) return; sel.forEach(q => { D.items[q].rot = (D.items[q].rot + 90) % 360; applyItem(q); }); save(); refresh(); placeAccent(); }
   else if (a === 'resetSel') { if (locked()) return; sel.forEach(q => { D.items[q] = DEF_ITEMS()[q]; applyItem(q); }); save(); refresh(); placeAccent(); }
   else if (a === 'resetAll') { if (locked()) return; D.items = DEF_ITEMS(); Object.keys(items).forEach(applyItem); save(); refresh(); placeAccent(); }
   else if (a === 'lookup') { const s = getState(); target.set(0, s.wallH * .8, s.wallW * .5); spherical = { theta: .9, phi: 2.35, radius: 210 }; updateCamera(); }
   else if (a === 'lmopen') toggleLm(true);
-  else if (a === 'export') dl(URL.createObjectURL(new Blob([JSON.stringify({ v: 7.3, design: D }, null, 1)], { type: 'application/json' })), 'room-design.json');
+  else if (a === 'export') dl(URL.createObjectURL(new Blob([JSON.stringify({ v: 7.4, design: D }, null, 1)], { type: 'application/json' })), 'room-design.json');
   else if (a === 'png') { orig3(scene, camera); dl(cvs.toDataURL('image/png'), 'room-3d.png'); }
   else if (a === 'resetDesign') { D = DEF(); norm(); applyBed(); save(); sel.clear(); updateAll(); syncButtons(); ui(); }
 });
