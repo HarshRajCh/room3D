@@ -71,7 +71,7 @@
     .viewport-3d canvas:active { cursor: grabbing; }
     .cam-bar { position: absolute; top: 10px; left: 10px; display: flex; gap: 5px; flex-wrap: wrap; z-index: 2; }
     .cam-bar button { padding: 5px 8px; font-size: 11px; background: rgba(255,255,255,0.92); backdrop-filter: blur(4px); }
-    .hint-3d { position: absolute; bottom: 10px; left: 12px; font-size: 11px; color: #475569; background: rgba(255,255,255,0.88); padding: 4px 8px; border-radius: 6px; }
+    .hint-3d { position: absolute; bottom: 10px; left: 12px; right: 12px; font-size: 11px; color: #475569; background: rgba(255,255,255,0.88); padding: 4px 8px; border-radius: 6px; z-index: 2; }
 
     .lower-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
     @media (max-width: 1180px) { .views { grid-template-columns: 1fr; } .lower-grid { grid-template-columns: 1fr; } }
@@ -95,6 +95,30 @@
     .legend-list { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.5; color: #334155; }
     .legend-list li { margin-bottom: 5px; }
     .badge { display: inline-block; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; }
+
+    /* ---------- Measure tool ---------- */
+    button.meas-on { background: #e11d48; color: #fff; border-color: #e11d48; }
+    .meas-hint { max-width: 460px; line-height: 1.3; color: #9f1239; font-weight: 600; }
+    body.measuring #drawing { cursor: crosshair; }
+    .viewport-3d.measuring canvas, .viewport-3d.measuring canvas:active { cursor: crosshair; }
+    .meas-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+    .meas-lbl { position: absolute; left: 0; top: 0; background: rgba(255,255,255,0.96); border: 1px solid #e11d48; color: #9f1239; border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; line-height: 1.3; }
+    .meas-lbl small { display: block; font-weight: 600; font-size: 10px; color: #475569; }
+    .meas-lbl.sel { border-width: 2px; border-color: #be123c; }
+    .meas-lbl.live { border-style: dashed; display: none; z-index: 1; pointer-events: none; }
+    .meas-snap { position: absolute; width: 13px; height: 13px; border: 2px solid #16a34a; background: rgba(22,163,74,0.18); transform: translate(-50%,-50%); pointer-events: none; display: none; z-index: 1; }
+    #measurePanel { grid-column: 1 / -1; }
+    .meas-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .meas-help { margin: 0 0 10px; font-size: 12px; color: #475569; line-height: 1.5; }
+    .meas-empty { padding: 18px; text-align: center; color: #64748b; font-size: 12.5px; border: 1px dashed #cbd5e1; border-radius: 8px; }
+    .meas-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .meas-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b; padding: 5px 8px; border-bottom: 2px solid #e2e8f0; }
+    .meas-table td { padding: 6px 8px; border-bottom: 1px solid #edf1f6; vertical-align: top; }
+    .meas-table tbody tr { cursor: pointer; }
+    .meas-table tbody tr:hover { background: #f8fafc; }
+    .meas-table tbody tr.sel { background: #fff1f2; }
+    .meas-table .dist { font-weight: 800; color: #9f1239; white-space: nowrap; }
+    .meas-table button { padding: 1px 7px; font-size: 11px; color: #94a3b8; }
   </style>
 </head>
 <body>
@@ -270,7 +294,27 @@
           <button id="toggle3dBtn" class="active" type="button" title="Show/Hide 3D View Column">3D View</button>
           <button id="toggleFurnitureBtn" class="active" type="button" title="Show/Hide Furniture (Wooden Almirah, Computer Table, Bed &amp; Chair)">🪑 Furniture: ON</button>
           <button id="toggleInnerDimsBtn" class="active only-2d" type="button" title="Show/Hide Inner Dotted Measurement Lines">⋯ Inner Dims</button>
-          <select id="unitSelect" class="unit-select" title="Display Units (conversion picklist)">
+          <div class="sep"></div>
+          <button id="measureBtn" type="button" title="Measure a distance: click point A, then point B. Works in the 2D wall views, Floor Plan, Floor Mosaic, Ceiling Plan and in 3D. Esc cancels.">📏 Measure: OFF</button>
+          <button id="measGoBtn" type="button" title="Jump to the measurement results at the bottom of the page">Results (0) ↓</button>
+          <span id="measHint" class="status meas-hint"></span>
+          <div class="sep"></div>
+          <select id="dxfMode" class="unit-select" title="What goes into the DXF">
+            <option value="walls" selected>DXF: walls only</option>
+            <option value="openings">DXF: walls + door/window</option>
+            <option value="full">DXF: full reference</option>
+          </select>
+          <select id="dxfUnit" class="unit-select" title="Drawing unit written into the DXF file (the room is 333 cm wide = 3330 mm)">
+            <option value="mm" selected>mm</option>
+            <option value="cm">cm</option>
+            <option value="m">m</option>
+          </select>
+          <input id="dxfWallT" class="unit-select" type="number" min="5" step="0.1" value="12.7" style="width:64px" title="Wall thickness in cm for the DXF / PNG / IFC exports. 12.7 cm = 5 in (4½ in brick + cement plaster + POP). The 2D and 3D views use the same value.">
+          <button id="exportDxfBtn" type="button" title="Download the floor plan as DXF for Homestyler (Import Floor Plan → Single-floor file)">⬇ DXF</button>
+          <button id="exportPngBtn" type="button" title="Download a clean black-and-white plan image (fallback for Homestyler 'Upload Image')">⬇ Plan PNG</button>
+          <button id="exportIfcBtn" type="button" title="Download walls + door + windows as IFC2X3 (beta, untested in Homestyler)">⬇ IFC (beta)</button>
+          <div class="sep"></div>
+          <select id="unitSelect" class="unit-select" title="Display Units — also used by the Measure tool">
             <option value="cm" selected>Units: cm</option>
             <option value="m_cm">Units: m + cm</option>
             <option value="in">Units: inches</option>
@@ -285,6 +329,8 @@
           <button type="button" data-view2d="wall3">W3 (East)</button>
           <button type="button" data-view2d="wall4">W4 (North)</button>
           <button type="button" data-view2d="plan">Floor Plan</button>
+          <button type="button" data-view2d="floor">Floor Mosaic</button>
+          <button type="button" data-view2d="ceiling">Ceiling Plan</button>
         </div>
       </div>
       <div class="status" id="calcSummary"></div>
@@ -356,15 +402,16 @@
           </div>
 
           <div class="card">
-            <div class="card-header"><span>Legend — All 4 Walls, Fan &amp; Furniture</span></div>
+            <div class="card-header"><span>Legend — All 4 Walls, Fan, Floor, Ceiling &amp; Furniture</span></div>
             <div class="card-body">
               <ul class="legend-list">
                 <li><strong>Wall 1 — West (White, 270×310)</strong> — Fixed translucent windows on iron <code>+</code> frames, bulb, <strong>Board A</strong> (<span class="badge">Primary</span>), <strong>Board C</strong> (2×16A), North chajja (51D, 8H, 205↑).</li>
                 <li><strong>Wall 2 — South (Bright Yellow, 333×310)</strong> — 330 floor clear, lintel (16H×13D), SE pillar (28×13.5D), <strong>Board B</strong>.</li>
                 <li><strong>Wall 3 — East (White, 270×310)</strong> — Lintel (15H×13D), NE pillar (12.5×12.5), Tube (108.5×3 at 240↑), 1.5T AC (81.5×27, 4 below lintel), <strong>Board D</strong> (9W×22H×6D at 58↑, flush W3: SW 6A, MCB 16A, Socket 6A, Socket 16A) fed from the AC by a black <em>Himlite 2.5 sq mm × 4 Core Round Cable 1100V</em> in a single L: along, then down.</li>
                 <li><strong>Wall 4 — North (White, 333×310)</strong> — Lintel (15H×13D), <strong>Ventilator</strong> (43.5×25.5, 24 from W1, <em>covered due to AC</em>, no border), 82 loft, 8 chajja. <strong>#87CEEB Door</strong> (103×205, 4cm chowkhat), <strong>#87CEEB 3-Door Window</strong> (91.5×115 at 90↑), and <strong>Cemented Almirah</strong> (194.5→333, 50D outer / 47D inner).</li>
-                <li><strong>Ceiling Fan (Center)</strong> — Windle Pro Ultra High Speed White, 1200 mm, 3 blades, absolute center.</li>
-                <li><strong>Furniture (toggle)</strong> — <strong>Wooden Almirah</strong> (90×42.5×179H incl. 12 legs; crown on 3 sides: front border 5 cm in front of the body, two side borders running the full 42.5 cm depth and ≈ half projecting (2.75 cm), no back crown, 2.5 high, hollow 85.5×42.5; shifted 2.5 cm toward the door so the 95.5 crown stops 0.5 cm short of the cemented almirah). <strong>Computer Table</strong> (93×62.5×80.5H + 72.5H keyboard tray; pushed south so its north end is 2 cm clear of Board D, 8 cm from the cemented almirah). <strong>Single Bed</strong> (183×97.5, 51H = 18 legs + 33 box) pulled to the AC wall (W3); gap on the yellow-wall side, 7 cm gap to the table. <strong>Office Chair</strong> (122H, seat 58H, 86 overall width, 5 wheeled legs, adjustable height, fixed inclined backrest).</li>
+                <li><strong>Ceiling Fan (Center)</strong> — Windle Pro Ultra High Speed White, 1200 mm, 3 blades, absolute center. See the <em>Ceiling Plan</em> tab for lintels, chajja underside and clearances.</li>
+                <li><strong>Floor (white-cement mosaic with random coloured stone chips)</strong> — 13 cm plain mosaic from the skirting, pillar-skirting and cemented-almirah faces; then a 5.5 cm border; then 35 cm diamonds. 0.5 cm <strong>blackish-green</strong> glass strips on the border's outer and inner edges and along every diamond edge. No colour change. Lattice starts at the SW corner. <strong>The skirting and the cemented-almirah base use the same stone mosaic in the same colours</strong> (no diamonds on the almirah base). See the <em>Floor Mosaic</em> tab.</li>
+                <li><strong>Furniture (toggle)</strong> — <strong>Wooden Almirah</strong> (90×42.5×179H incl. 12 legs; centred in the gap between the door frame and the cemented almirah; full-length crown on 3 sides — front border 5 cm in front of the body, two side borders running the full 42.5 cm depth and ≈ half projecting (2.75 cm) — no back crown, 2.5 high, hollow 85.5×42.5). <strong>Computer Table</strong> (93×62.5×80.5H + 72.5H keyboard tray; top flush with W3, 1 cm from the cemented almirah). <strong>Single Bed</strong> (183×97.5, 51H = 18 legs + 33 box) pulled to the AC wall (W3); 14.5 cm gap on the yellow-wall side, 14 cm gap to the table. <strong>Office Chair</strong> (122H, seat 58H, 86 overall width, 5 wheeled legs, adjustable height, fixed inclined backrest).</li>
               </ul>
             </div>
           </div>
@@ -389,9 +436,38 @@
                 <button type="button" data-cam="top">Top Plan</button>
                 <button type="button" id="toggleCutawayBtn" class="active" title="Automatically hide walls facing away">Cutaway: ON</button>
               </div>
-              <div class="hint-3d">Left-drag: 360° orbit (auto-cutaway) · Right-drag: pan · Wheel: zoom</div>
+              <div class="hint-3d">Left-drag: 360° orbit (auto-cutaway) · Right-drag: pan · Wheel: zoom · Measure: click without dragging · Top Plan = North up, West left (same as the 2D Floor Plan)</div>
+              <div class="meas-labels" id="measLabels3d"></div>
+              <div class="meas-lbl live" id="measLive3d"></div>
+              <div class="meas-snap" id="measSnap3d"></div>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Measurement results — always the LAST block, full width -->
+      <div class="card" id="measurePanel">
+        <div class="card-header">
+          <span>📏 Measurements &amp; Results <span class="badge" id="measCount">0</span></span>
+          <span class="meas-actions">
+            <button id="measSnapBtn" type="button" class="active" title="Snap clicks to corners / edges / centres">Snap: ON</button>
+            <button id="measUndoBtn" type="button" title="Remove the last measurement (or cancel the pending point)">↶ Undo last</button>
+            <button id="measClearBtn" type="button" title="Remove all measurements">🗑 Clear all</button>
+            <button id="measCopyBtn" type="button" title="Copy all results as tab-separated text (paste into Excel / Notepad)">⧉ Copy values</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <p class="meas-help">
+            <strong>How to measure:</strong> press <em>📏 Measure</em> in the top bar, click point <strong>A</strong>, then point <strong>B</strong>.
+            Works in the W1–W4 wall views, Floor Plan, Floor Mosaic, Ceiling Plan and the 3D view (the Unfolded view is not measurable — use the wall tabs).
+            Labels follow the <em>Units</em> picklist. Press <kbd>Esc</kbd> to cancel a point. Changing any room dimension clears the measurements.
+            Coordinates — wall views: along the wall (from the end named in the table) and height ↑ from the floor · Floor / Ceiling plans: X from the West face, Y from the South face · 3D: X from West, Y from South, Z = height.
+          </p>
+          <div id="measEmpty" class="meas-empty">No measurements yet. Press <strong>📏 Measure</strong> and click two points.</div>
+          <table class="meas-table" id="measTable" style="display:none">
+            <thead><tr><th>#</th><th>View</th><th>Distance</th><th>Components</th><th>From</th><th>To</th><th></th></tr></thead>
+            <tbody id="measBody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -424,14 +500,18 @@ const DEFAULTS = {
   almX: 194.5, almLeftW: 16, almRightW: 14, almBaseH: 5.4, almD: 50, almInnerD: 47
 };
 
+// Wall thickness (cm): 5 in = 4½ in brick + cement plaster + plaster of Paris.
+// Used by the 2D plan / floor / ceiling shells (drawn TO SCALE), the 3D walls and as the DXF / PNG / IFC default.
+const WALL_T = 12.7;
+
 // Furniture dimensions (cm) — fixed constants shared by 2D plan and 3D
 const FURN = {
-  // O1: crownGapCement = clearance between the crown's right edge and the cemented almirah (the almirah is shifted toward the door to achieve it)
+  // Wooden almirah: centred between door frame and cemented almirah. Crown on 3 sides (front, left, right), none at the back.
   almirah: { w: 90, d: 42.5, h: 179, legH: 12,
-             crownBorder: 5, crownLip: 2.5, innerL: 85.5, innerW: 42.5, crownFrontOver: 5, crownGapCement: 0.5,
+             crownBorder: 5, crownLip: 2.5, innerL: 85.5, innerW: 42.5, crownFrontOver: 5,
              doorH: 145.5, doorLeftW: 40, doorRightW: 38, doorAboveLegs: 9 },
-  // O2: clearBoardD = clearance between the table's north end and Board D's south face (table gap to the cemented almirah = bdD + clearBoardD)
-  table:   { l: 93, d: 62.5, h: 80.5, trayH: 72.5, gapW3: 1, clearBoardD: 2 },
+  // Table top is wider than its base, so the top sits flush against W3 (gapW3 = 0); gapAlm = distance to the cemented almirah front
+  table:   { l: 93, d: 62.5, h: 80.5, trayH: 72.5, gapW3: 0, gapAlm: 1 },
   bed:     { l: 183, w: 97.5, h: 51, legH: 18, boxH: 33, gapPillar: 1 },
   chair:   { h: 122, seatH: 58, overall: 86, seat: 50, tilt: 0.48, wheelR: 29, gapToTable: 9.5 }
 };
@@ -446,6 +526,11 @@ let current2DMode = 'unfolded';
 let showInnerDims = true;
 let showFurniture = true;
 let currentUnit = 'cm';
+
+// ---- Measure tool state (declared early: used by render2D / render3D / updateAll) ----
+let VIEW2D = null;   // mapping of the CURRENT 2D view (null for the Unfolded view): { s, key, ox, oy, sc, bounds, snaps }
+const MEAS = { on: false, snap: true, items: [], nextId: 1, pending: null, selected: null, sig: null, halfX: 166.5 };
+const M3 = { snap: [], labelItems: [] };   // 3D measure helpers (filled by initMeasure3D)
 
 /* ========================= UNIT CONVERSION ========================= */
 function fmtCm(val) {
@@ -548,10 +633,10 @@ function getState() {
   return s;
 }
 
-// O2: table gap to the cemented almirah front = Board D projection + clearance (keeps the table's north end clear of Board D)
-function tableAlmGap(s) { return +(s.bdD + FURN.table.clearBoardD).toFixed(2); }
-// O1: wooden almirah centre (cm from W1): crown butts against the cemented almirah with a small clearance
-function almirahCenterX(s) { const FA = FURN.almirah; return +(s.almX - FA.crownGapCement - FA.crownW / 2).toFixed(2); }
+// Table distance from the cemented almirah front (1 cm)
+function tableAlmGap(s) { return FURN.table.gapAlm; }
+// Wooden almirah centre (cm from W1): centred between the door frame and the cemented almirah = 148.75
+function almirahCenterX(s) { return +((s.doorW + s.almX) / 2).toFixed(2); }
 
 // Bed placement (distances in cm from the walls; east = AC wall W3, south = yellow wall W2)
 function bedLayout(s) {
@@ -561,6 +646,189 @@ function bedLayout(s) {
   const north = +(south + FB.w).toFixed(2);                  // bed north edge, measured from W2
   const tableSouth = +(s.wallW - s.almD - tableAlmGap(s) - FT.l).toFixed(2); // table south end, measured from W2
   return { east, south, north, tableSouth, gapYellow: south, gapTable: +(tableSouth - north).toFixed(2) };
+}
+
+/* ========================= FLOOR MOSAIC (white cement + stone chips, 35 cm diamond lattice) ========================= */
+const FLOOR = { gap: 13, band: 5.5, glass: 0.5, diamond: 35 };   // gap = from skirting / pillar-skirting / almirah faces
+const FLOOR_FIELD_D = FLOOR.band + FLOOR.glass;
+
+// Blackish-green glass strips (border + diamonds)
+const GLASS = '#14322a';
+// Random coloured stone chips (same palette + density on floor, skirting and cemented-almirah base)
+const STONE_COLORS = ['#9b2c2c', '#c05621', '#718096', '#2d3748', '#b7791f', '#2f855a', '#a0aec0', '#1a202c', '#975a16', '#c53030'];
+const STONE_DENSITY = 0.12;                                  // chips per cm²
+const STONE_TILE_CM = 30;                                    // repeat tile of the stone pattern
+const STONE_PER_TILE = Math.round(STONE_TILE_CM * STONE_TILE_CM * STONE_DENSITY);
+
+// Small deterministic RNG so the "random" chips are identical on every redraw (2D and 3D stay stable)
+function seededRng(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6D2B79F5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// SVG pattern: white cement with random coloured chips. tile / sc are in SVG px (px per cm = sc).
+function mosaicPattern(id, tile, sc, count) {
+  const p = svgEl('pattern', { id, width: tile, height: tile, patternUnits: 'userSpaceOnUse' });
+  p.append(svgEl('rect', { width: tile, height: tile, fill: '#ffffff' }));
+  const rnd = seededRng(20240611);
+  for (let i = 0; i < count; i++) {
+    const r = Math.max(0.8, (0.2 + 0.25 * rnd()) * sc);
+    const cx = r + rnd() * Math.max(0.1, tile - 2 * r), cy = r + rnd() * Math.max(0.1, tile - 2 * r);
+    p.append(svgEl('circle', { cx: +cx.toFixed(2), cy: +cy.toFixed(2), r: +r.toFixed(2), fill: STONE_COLORS[Math.floor(rnd() * STONE_COLORS.length)] }));
+  }
+  return p;
+}
+
+// Orthogonal outline inset by d cm from the border's outer edge (d = 0). CAD: X from W1, Y from W2.
+function floorRing(s, d) {
+  const g = FLOOR.gap, sk = s.skirtD;
+  const xW = sk + g, yS = sk + g;
+  const xE = s.wall2W - sk - g, yN = s.wallW - sk - g;
+  const px0 = s.wall2W - s.pillarW - sk - g, py1 = s.pillarD + sk + g;   // SE pillar notch (13 cm from the pillar SKIRTING face)
+  const af = s.wallW - s.almD - g, ax = s.almX - g;                       // cemented almirah notch (almirah elevation face)
+  return [
+    [xW + d, yS + d], [px0 - d, yS + d], [px0 - d, py1 + d], [xE - d, py1 + d],
+    [xE - d, af - d], [ax - d, af - d], [ax - d, yN - d], [xW + d, yN - d]
+  ];
+}
+
+// Diamond centres. Tips are at centre ± h. Lattice starts at the field's SW corner (a tip).
+function floorDiamonds(s) {
+  const h = FLOOR.diamond / 2;
+  const f = floorRing(s, FLOOR_FIELD_D);
+  const xs = f.map(p => p[0]), ys = f.map(p => p[1]);
+  const ox = Math.min(...xs), oy = Math.min(...ys);
+  const maxX = Math.max(...xs), maxY = Math.max(...ys);
+  const out = [];
+  for (let i = -1; i <= Math.ceil((maxX - ox) / h) + 1; i++) {
+    for (let j = -1; j <= Math.ceil((maxY - oy) / h) + 1; j++) {
+      if (Math.abs(i + j) % 2 === 1) out.push([ox + i * h, oy + j * h]);
+    }
+  }
+  return out;
+}
+function diamondPts([cx, cy]) {
+  const h = FLOOR.diamond / 2;
+  return [[cx - h, cy], [cx, cy + h], [cx + h, cy], [cx, cy - h]];
+}
+
+// 2D: floor mosaic. Called with the plan's x0, y0, rh (wallW·sc) and sc. opts: { id, note, lw }
+// The whole room floor (incl. the 13 cm gap and the skirting strip) carries the stone chips; glass strips are blackish green.
+// Pattern id = <id>Stone — other code can reuse it as a fill (e.g. cemented-almirah base) after this call.
+function drawFloorSVG(svg, s, x0, y0, rh, sc, opts = {}) {
+  const id = opts.id || 'floorClip';
+  const P = p => [x0 + p[0] * sc, y0 + rh - p[1] * sc];
+  const str = arr => arr.map(p => P(p).join(',')).join(' ');
+  const lw = opts.lw || Math.max(0.9, FLOOR.glass * sc);
+  const field = floorRing(s, FLOOR_FIELD_D);
+  const stoneId = id + 'Stone';
+  svg.append(mosaicPattern(stoneId, STONE_TILE_CM * sc, sc, STONE_PER_TILE));
+  svg.append(svgEl('rect', { x: x0, y: y0, width: s.wall2W * sc, height: rh, fill: `url(#${stoneId})` }));
+  const clip = svgEl('clipPath', { id });
+  clip.append(svgEl('polygon', { points: str(field) }));
+  svg.append(clip);
+  const d = floorDiamonds(s).map(c => 'M' + diamondPts(c).map(q => P(q).join(' ')).join(' L') + ' Z').join(' ');
+  svg.append(svgEl('path', { d, fill: 'none', stroke: GLASS, 'stroke-width': lw, 'clip-path': `url(#${id})` }));
+  svg.append(svgEl('polygon', { points: str(floorRing(s, 0)), fill: 'none', stroke: GLASS, 'stroke-width': lw }));
+  svg.append(svgEl('polygon', { points: str(floorRing(s, FLOOR.band)), fill: 'none', stroke: GLASS, 'stroke-width': lw }));
+  if (opts.note !== false) {
+    svg.append(svgEl('text', { x: P([(s.almX + s.almLeftW + s.wall2W - s.almRightW) / 2, 246])[0], y: P([0, 246])[1] + 3, 'text-anchor': 'middle', 'font-size': 8, fill: '#64748b' }, 'plain mosaic (almirah base)'));
+  }
+}
+
+// 3D: canvas texture of the whole floor, in CAD coordinates (X from W1, Y from W2), 4 px per cm
+function makeFloorTexture(s) {
+  const ppc = 4;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(s.wall2W * ppc);
+  cv.height = Math.round(s.wallW * ppc);
+  const ctx = cv.getContext('2d');
+  const P = p => [p[0] * ppc, (s.wallW - p[1]) * ppc];
+  const trace = pts => {
+    ctx.beginPath();
+    pts.forEach((p, i) => { const q = P(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  // random coloured stone chips over the whole floor
+  const rnd = seededRng(777);
+  const n = Math.round(s.wall2W * s.wallW * STONE_DENSITY);
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = STONE_COLORS[Math.floor(rnd() * STONE_COLORS.length)];
+    ctx.beginPath();
+    ctx.arc(rnd() * cv.width, rnd() * cv.height, (0.2 + 0.25 * rnd()) * ppc, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // blackish-green glass strips
+  ctx.strokeStyle = GLASS;
+  ctx.lineWidth = Math.max(1.2, FLOOR.glass * ppc);
+  trace(floorRing(s, 0)); ctx.stroke();
+  trace(floorRing(s, FLOOR.band)); ctx.stroke();
+  ctx.save();
+  trace(floorRing(s, FLOOR_FIELD_D)); ctx.clip();
+  ctx.beginPath();
+  floorDiamonds(s).forEach(c => {
+    diamondPts(c).forEach((q, i) => { const r = P(q); if (i) ctx.lineTo(r[0], r[1]); else ctx.moveTo(r[0], r[1]); });
+    ctx.closePath();
+  });
+  ctx.stroke();
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// 3D: tileable stone-chip texture (same palette + density as the floor) for the skirting and the cemented-almirah base
+let STONE_TEX = null;
+function stoneTexture() {
+  if (STONE_TEX) return STONE_TEX;
+  const px = 256, ppc = px / STONE_TILE_CM;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = px;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, px, px);
+  const rnd = seededRng(4242);
+  for (let i = 0; i < STONE_PER_TILE; i++) {
+    const x = rnd() * px, y = rnd() * px, r = (0.2 + 0.25 * rnd()) * ppc;
+    ctx.fillStyle = STONE_COLORS[Math.floor(rnd() * STONE_COLORS.length)];
+    for (const dx of [-px, 0, px]) for (const dy of [-px, 0, px]) {      // wrap so the tile repeats seamlessly
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  STONE_TEX = new THREE.CanvasTexture(cv);
+  STONE_TEX.wrapS = STONE_TEX.wrapT = THREE.RepeatWrapping;
+  STONE_TEX.anisotropy = 8;
+  return STONE_TEX;
+}
+// Box whose UVs are scaled by real size, so the chips keep their true size on every face
+function mosaicBox(w, h, d, mat) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];        // +x, -x, +y, -y, +z, -z
+  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
+    const k = f * 4 + i;
+    uv.setXY(k, uv.getX(k) * dims[f][0] / STONE_TILE_CM, uv.getY(k) * dims[f][1] / STONE_TILE_CM);
+  }
+  return new THREE.Mesh(g, mat);
+}
+
+function addFloorMosaic3D(s, parent) {
+  const geo = new THREE.PlaneGeometry(s.wall2W, s.wallW);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), 1 - uv.getY(i));   // map canvas to CAD (West left, North top)
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: makeFloorTexture(s), roughness: 0.6 }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, 0.3, s.wallW / 2);
+  mesh.receiveShadow = true;
+  mesh.userData.noPick = true;       // the Measure tool measures the true floor level (0 cm), not the 0.3 cm texture layer
+  parent.add(mesh);
 }
 
 /* ========================= 2D SVG HELPERS ========================= */
@@ -586,7 +854,8 @@ function addSvgDefs(svg) {
     mk('frosted', 10, 45, '#dff1fb', '#b7dff5', 3),
     mk('skirtHatch', 8, 45, '#d6dce5', '#9aa6b8', 2),
     mk('pillarHatch', 8, -45, '#cbd5e1', '#64748b', 2),
-    mk('lintelHatch', 8, 0, '#dbe3ec', '#94a3b8', 1.5, true)
+    mk('lintelHatch', 8, 0, '#dbe3ec', '#94a3b8', 1.5, true),
+    mosaicPattern('mosaicSkirt', 24, 1.6, 24)        // skirting + cemented-almirah base: same stone mosaic as the floor
   );
   svg.append(defs);
 }
@@ -629,18 +898,27 @@ function drawInnerV(parent, x, y1, y2, label, color = '#64748b', dx = -10, rotat
   if (rotate) attrs.transform = `rotate(-90 ${x + dx} ${ym})`;
   parent.append(svgEl('text', attrs, fmtDimLabel(label)));
 }
-
 /* ========================= WALL 1 (WEST) 2D ========================= */
+// Skirting / cemented-almirah-base fill: the SAME stone mosaic as the floor, scaled to this view (sc = px per cm)
+function skirtFill(svg, sc) {
+  const id = 'mosaicSk' + Math.round(sc * 100);
+  if (!svg.querySelector('#' + id)) svg.append(mosaicPattern(id, STONE_TILE_CM * sc, sc, STONE_PER_TILE));
+  return `url(#${id})`;
+}
+// White outline so labels stay readable on top of the stone chips
+const SKIRT_LABEL = { 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 3, 'stroke-linejoin': 'round' };
+
 function drawWall1Body(svg, s, x0, y0, sc, compact = false) {
   const pxW = s.wallW * sc, pxH = s.wallH * sc, floorY = y0 + pxH;
   const wx = cm => x0 + cm * sc;
   const wy = cm => floorY - cm * sc;
   const fs = compact ? 8 : 9.5;
+  const skFill = skirtFill(svg, sc);
 
   svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: pxH, fill: '#ffffff', stroke: '#172033', 'stroke-width': 2.2 }));
   if (s.skirtH > 0) {
-    svg.append(svgEl('rect', { x: x0, y: wy(s.skirtH), width: pxW, height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#475569', 'stroke-width': 1.2 }));
-    svg.append(svgEl('text', { x: x0 + pxW / 2, y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, `SKIRTING (${s.skirtH})`));
+    svg.append(svgEl('rect', { x: x0, y: wy(s.skirtH), width: pxW, height: s.skirtH * sc, fill: skFill, stroke: '#475569', 'stroke-width': 1.2 }));
+    svg.append(svgEl('text', Object.assign({ x: x0 + pxW / 2, y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, SKIRT_LABEL), `SKIRTING (${s.skirtH})`));
   }
 
   function drawWin(label, xCm, wCm, hCm) {
@@ -700,11 +978,12 @@ function drawWall2Body(svg, s, x0, y0, sc, compact = false) {
   const wx = cm => x0 + cm * sc;
   const wy = cm => floorY - cm * sc;
   const fs = compact ? 8 : 9.5;
+  const skFill = skirtFill(svg, sc);
 
   svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: pxH, fill: '#fef08a', stroke: '#172033', 'stroke-width': 2.2 }));
   if (s.skirtH > 0) {
-    svg.append(svgEl('rect', { x: wx(s.pillarW), y: wy(s.skirtH), width: (s.wall2W - s.pillarW) * sc, height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#475569', 'stroke-width': 1.2 }));
-    svg.append(svgEl('text', { x: wx(s.pillarW + (s.wall2W - s.pillarW) / 2), y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, `SKIRTING (${s.skirtH} cm)`));
+    svg.append(svgEl('rect', { x: wx(s.pillarW), y: wy(s.skirtH), width: (s.wall2W - s.pillarW) * sc, height: s.skirtH * sc, fill: skFill, stroke: '#475569', 'stroke-width': 1.2 }));
+    svg.append(svgEl('text', Object.assign({ x: wx(s.pillarW + (s.wall2W - s.pillarW) / 2), y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, SKIRT_LABEL), `SKIRTING (${s.skirtH} cm)`));
   }
   if (s.lintelH > 0) {
     svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: s.lintelH * sc, fill: 'url(#lintelHatch)', stroke: '#334155', 'stroke-width': 2 }));
@@ -736,12 +1015,13 @@ function drawWall3Body(svg, s, x0, y0, sc, compact = false) {
   const wx = cm => x0 + cm * sc;
   const wy = cm => floorY - cm * sc;
   const fs = compact ? 8 : 9.5;
+  const skFill = skirtFill(svg, sc);
 
   svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: pxH, fill: '#ffffff', stroke: '#172033', 'stroke-width': 2.2 }));
   if (s.skirtH > 0) {
     const skL = s.w3PillarW, skR = s.wall3W - s.w3RightPillarW;
-    svg.append(svgEl('rect', { x: wx(skL), y: wy(s.skirtH), width: Math.max(0, (skR - skL) * sc), height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#475569', 'stroke-width': 1.2 }));
-    svg.append(svgEl('text', { x: wx((skL + skR) / 2), y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, `SKIRTING (${s.skirtH})`));
+    svg.append(svgEl('rect', { x: wx(skL), y: wy(s.skirtH), width: Math.max(0, (skR - skL) * sc), height: s.skirtH * sc, fill: skFill, stroke: '#475569', 'stroke-width': 1.2 }));
+    svg.append(svgEl('text', Object.assign({ x: wx((skL + skR) / 2), y: wy(s.skirtH / 2) + 3, 'text-anchor': 'middle', 'font-size': compact ? 8.5 : 10.5, 'font-weight': 700, fill: '#334155' }, SKIRT_LABEL), `SKIRTING (${s.skirtH})`));
   }
   if (s.w3LintelH > 0) {
     svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: s.w3LintelH * sc, fill: 'url(#lintelHatch)', stroke: '#334155', 'stroke-width': 2 }));
@@ -825,6 +1105,7 @@ function drawWall4Body(svg, s, x0, y0, sc, compact = false) {
   const wx = cm => x0 + cm * sc;
   const wy = cm => floorY - cm * sc;
   const fs = compact ? 7.8 : 9.5;
+  const skFill = skirtFill(svg, sc);
 
   svg.append(svgEl('rect', { x: x0, y: y0, width: pxW, height: pxH, fill: '#ffffff', stroke: '#172033', 'stroke-width': 2.2 }));
   if (s.w4LintelH > 0) {
@@ -866,15 +1147,15 @@ function drawWall4Body(svg, s, x0, y0, sc, compact = false) {
   svg.append(svgEl('rect', { x: wX + wW / 2 - 42, y: wY + wH / 2 - 14, width: 84, height: 28, rx: 3, fill: 'rgba(255,255,255,0.86)', stroke: '#94a3b8', 'stroke-width': 0.8 }));
   svg.append(svgEl('text', { x: wX + wW / 2, y: wY + wH / 2 - 2, 'text-anchor': 'middle', 'font-size': compact ? 7.8 : 9.5, 'font-weight': 700, fill: '#0c2d48' }, '3-Door Win'));
   svg.append(svgEl('text', { x: wX + wW / 2, y: wY + wH / 2 + 9, 'text-anchor': 'middle', 'font-size': compact ? 7 : 8.5, fill: '#1d4ed8' }, `${s.w4WinW}×${s.w4WinH} (1+2)`));
-  if (s.skirtH > 0) svg.append(svgEl('rect', { x: wX, y: wy(s.skirtH), width: wW, height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#475569', 'stroke-width': 1.2 }));
+  if (s.skirtH > 0) svg.append(svgEl('rect', { x: wX, y: wy(s.skirtH), width: wW, height: s.skirtH * sc, fill: skFill, stroke: '#475569', 'stroke-width': 1.2 }));
 
-  // Cemented almirah
+  // Cemented almirah — its skirting AND its base use the same stone mosaic as the floor / skirting
   const aX = wx(s.almX), aY = wy(s.chajjaY), aH = s.chajjaY * sc;
   const aLW = s.almLeftW * sc, aRW = s.almRightW * sc;
   const aInX = aX + aLW, aInW = s.almInnerW * sc;
   svg.append(svgEl('rect', { x: aInX, y: aY, width: aInW, height: aH, fill: '#f8fafc', stroke: '#475569', 'stroke-width': 1.2 }));
-  if (s.skirtH > 0) svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH + s.skirtH), width: aInW, height: s.skirtH * sc, fill: 'url(#skirtHatch)', stroke: '#64748b', 'stroke-width': 0.9 }));
-  svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH), width: aInW, height: s.almBaseH * sc, fill: '#94a3b8', stroke: '#334155', 'stroke-width': 1.2 }));
+  if (s.skirtH > 0) svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH + s.skirtH), width: aInW, height: s.skirtH * sc, fill: skFill, stroke: '#64748b', 'stroke-width': 0.9 }));
+  svg.append(svgEl('rect', { x: aInX, y: wy(s.almBaseH), width: aInW, height: s.almBaseH * sc, fill: skFill, stroke: '#334155', 'stroke-width': 1.2 }));
   const s1Bot = s.almBaseH + s.almBotH, s1Top = s1Bot + s.almSlab1T;
   svg.append(svgEl('rect', { x: aInX, y: wy(s1Top), width: aInW, height: s.almSlab1T * sc, fill: '#cbd5e1', stroke: '#334155', 'stroke-width': 1.4 }));
   const divX = aInX + s.almLeftSecW * sc;
@@ -939,10 +1220,189 @@ function drawWall3PlanStrip(svg, s, x0, topY, sc) {
   svg.append(svgEl('text', { x: x0 + 6, y: topY + Math.max(pLD, pRD, lD) + 12, 'font-size': 9, fill: '#334155' }, `NE +${s.w3PillarD}D · Lintel +${s.w3LintelD}D · SE +${s.w3RightPillarD}D`));
 }
 
+/* ========================= FLOOR + CEILING 2D VIEWS ========================= */
+// Wall bands are drawn TO SCALE (WALL_T cm). rw / s.wall2W = px per cm.
+function drawRoomShell(svg, s, x0, y0, rw, rh) {
+  const wallT = WALL_T * (rw / Math.max(s.wall2W, 1));
+  svg.append(svgEl('rect', { x: x0 - wallT, y: y0 - wallT, width: wallT, height: rh + 2 * wallT, fill: '#0f172a' }));
+  svg.append(svgEl('text', { x: x0 - wallT - 18, y: y0 + rh / 2, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#0f172a', transform: `rotate(-90 ${x0 - wallT - 18} ${y0 + rh / 2})` }, `WALL 1 — WEST (${s.wallW} cm)`));
+  svg.append(svgEl('rect', { x: x0 - wallT, y: y0 + rh, width: rw + 2 * wallT, height: wallT, fill: '#eab308' }));
+  svg.append(svgEl('text', { x: x0 + rw / 2, y: y0 + rh + wallT + 20, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#a16207' }, `WALL 2 — SOUTH YELLOW (${s.wall2W} cm wall / ${s.w2FloorL} cm floor)`));
+  svg.append(svgEl('rect', { x: x0 + rw, y: y0 - wallT, width: wallT, height: rh + 2 * wallT, fill: '#0f4c75' }));
+  svg.append(svgEl('text', { x: x0 + rw + wallT + 18, y: y0 + rh / 2, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#0f4c75', transform: `rotate(90 ${x0 + rw + wallT + 18} ${y0 + rh / 2})` }, `WALL 3 — EAST / AC WALL (${s.wall3W} cm)`));
+  svg.append(svgEl('rect', { x: x0 - wallT, y: y0 - wallT, width: rw + 2 * wallT, height: wallT, fill: '#0f766e' }));
+  svg.append(svgEl('text', { x: x0 + rw / 2, y: y0 - wallT - 10, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#0f766e' }, `WALL 4 — NORTH (${s.wall4W} cm)`));
+}
+
+function drawFloorView(svg, s, titleEl) {
+  svg.setAttribute('viewBox', '0 0 920 700');
+  titleEl.textContent = '2D Floor — White-Cement Mosaic with stone chips (looking down · structure only, no furniture)';
+  const sc = Math.min(540 / Math.max(s.wall2W, 1), 460 / Math.max(s.wallW, 1));
+  const rw = s.wall2W * sc, rh = s.wallW * sc;
+  const x0 = (740 - rw) / 2, y0 = 105;
+  const wtp = WALL_T * sc;
+  setView2D(s, 'floor', x0, y0 + rh, sc, [x0 - wtp, y0 - wtp, x0 + rw + wtp, y0 + rh + wtp]);
+  const W = s.wall2W, L = s.wallW, sk = s.skirtD, g = FLOOR.gap;
+  const P = (X, Y) => [x0 + X * sc, y0 + rh - Y * sc];
+  const box = (X1, Y1, X2, Y2, attrs) => { const a = P(X1, Y2); return svgEl('rect', Object.assign({ x: a[0], y: a[1], width: (X2 - X1) * sc, height: (Y2 - Y1) * sc }, attrs)); };
+  const hatch = { fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 1.8 };
+
+  // room + skirting line + mosaic (the stone chips cover the whole floor, skirting strip included)
+  svg.append(box(0, 0, W, L, { fill: '#ffffff', stroke: '#cbd5e1', 'stroke-width': 1.5 }));
+  drawFloorSVG(svg, s, x0, y0, rh, sc, { note: false });
+  svg.append(box(sk, sk, W - sk, L - sk, { fill: 'none', stroke: '#64748b', 'stroke-dasharray': '3 3', 'stroke-width': 1 }));
+
+  // structure: SE pillar, cemented almirah walls, almirah base = SAME stone mosaic (pattern shared with the floor, so chips line up)
+  svg.append(box(W - s.pillarW, 0, W, s.pillarD, hatch));
+  svg.append(svgEl('text', Object.assign({ x: P(W - s.pillarW - 3, 6)[0], y: P(0, 6)[1] + 3, 'text-anchor': 'end', 'font-size': 9, 'font-weight': 700, fill: '#0f172a' }, SKIRT_LABEL), 'SE pillar'));
+  svg.append(box(s.almX, L - s.almD, s.almX + s.almLeftW, L, hatch));
+  svg.append(box(W - s.almRightW, L - s.almD, W, L, hatch));
+  svg.append(box(s.almX + s.almLeftW, L - s.almInnerD, W - s.almRightW, L, { fill: 'url(#floorClipStone)', stroke: '#0f766e', 'stroke-dasharray': '4 3', 'stroke-width': 1.2 }));
+  const abx = P((s.almX + s.almLeftW + W - s.almRightW) / 2, 0)[0], aby = P(0, L - s.almInnerD / 2)[1];
+  svg.append(svgEl('text', Object.assign({ x: abx, y: aby - 2, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#0f766e' }, SKIRT_LABEL), 'Cemented almirah base'));
+  svg.append(svgEl('text', Object.assign({ x: abx, y: aby + 10, 'text-anchor': 'middle', 'font-size': 8.5, fill: '#475569' }, SKIRT_LABEL), 'same mosaic · no diamonds'));
+
+  // 13 cm gap dimensions (from skirting / pillar-skirting / almirah faces)
+  const dc = '#0f766e';
+  drawInnerH(svg, P(sk, 0)[0], P(sk + g, 0)[0], P(0, 135)[1], '13', dc, -4, 9);
+  drawInnerV(svg, P(100, 0)[0], P(0, sk)[1], P(0, sk + g)[1], '13', dc, 10, true, 9);
+  drawInnerH(svg, P(W - sk - g, 0)[0], P(W - sk, 0)[0], P(0, 120)[1], '13', dc, -4, 9);
+  drawInnerV(svg, P(100, 0)[0], P(0, L - sk)[1], P(0, L - sk - g)[1], '13', dc, 10, true, 9);
+  const px0 = W - s.pillarW - sk - g;
+  drawInnerH(svg, P(px0, 0)[0], P(px0 + g, 0)[0], P(0, 21)[1], '13', dc, -4, 9);
+  drawInnerV(svg, P(312, 0)[0], P(0, s.pillarD + sk)[1], P(0, s.pillarD + sk + g)[1], '13', dc, 10, true, 9);
+  drawInnerH(svg, P(s.almX - g, 0)[0], P(s.almX, 0)[0], P(0, 235)[1], '13', dc, -4, 9);
+  drawInnerV(svg, P(250, 0)[0], P(0, L - s.almD)[1], P(0, L - s.almD - g)[1], '13', dc, 10, true, 9);
+  drawInnerH(svg, P(sk + g, 0)[0], P(sk + g + FLOOR.band, 0)[0], P(0, 240)[1], '5.5', '#7c3aed', -4, 8);
+
+  // lattice start marker + one highlighted 35 cm diamond
+  const fld = floorRing(s, FLOOR_FIELD_D)[0], h = FLOOR.diamond / 2;
+  const mk = P(fld[0], fld[1]);
+  svg.append(svgEl('circle', { cx: mk[0], cy: mk[1], r: 3.5, fill: '#dc2626' }));
+  svg.append(svgEl('text', Object.assign({ x: mk[0] + 6, y: mk[1] + 12, 'font-size': 8.5, 'font-weight': 700, fill: '#dc2626' }, SKIRT_LABEL), `lattice start (${fld[0]}, ${fld[1]})`));
+  const dm = [fld[0] + 2 * h, fld[1] + h];
+  svg.append(svgEl('polygon', { points: diamondPts(dm).map(q => P(q).join(',')).join(' '), fill: 'rgba(220,38,38,0.08)', stroke: '#dc2626', 'stroke-width': 1.4 }));
+  drawDimH(svg, P(dm[0] - h, 0)[0], P(dm[0] + h, 0)[0], P(0, dm[1])[1], `${FLOOR.diamond} cm`, '#dc2626', 9);
+
+  drawRoomShell(svg, s, x0, y0, rw, rh);
+
+  // spec block
+  [['FLOOR SPEC', 700], ['13 gap: skirting / pillar / almirah faces', 0], ['Border 5.5 · glass 0.5 (blackish green)', 0],
+   [`Diamonds ${FLOOR.diamond} tip-to-tip · glass 0.5`, 0], ['Random coloured stone chips on all mosaic', 0],
+   ['Skirting + almirah base = same mosaic', 0]].forEach((r, i) =>
+    svg.append(svgEl('text', { x: 700, y: 125 + i * 14, 'font-size': i ? 9.5 : 10.5, 'font-weight': i ? 400 : 700, fill: '#334155' }, r[0])));
+
+  // SW corner detail
+  const bx = 705, by = 305, bs = 195, reg = 60, sc2 = bs / reg;
+  svg.append(svgEl('text', { x: bx, y: by - 26, 'font-size': 10, 'font-weight': 700, fill: '#334155' }, 'SW corner detail · 60 × 60 cm'));
+  const ic = svgEl('clipPath', { id: 'insetClip' });
+  ic.append(svgEl('rect', { x: bx, y: by, width: bs, height: bs }));
+  svg.append(ic);
+  svg.append(svgEl('rect', { x: bx, y: by, width: bs, height: bs, fill: '#ffffff', stroke: '#334155', 'stroke-width': 1.2 }));
+  const grp = svgEl('g', { 'clip-path': 'url(#insetClip)' });
+  svg.append(grp);
+  drawFloorSVG(grp, s, bx, by + bs - L * sc2, L * sc2, sc2, { id: 'insetFieldClip', note: false, lw: Math.max(1, FLOOR.glass * sc2) });
+  // skirting strips: outline only (the strips already carry the same stone mosaic)
+  grp.append(svgEl('rect', { x: bx, y: by, width: sk * sc2, height: bs, fill: 'none', stroke: '#64748b', 'stroke-width': 0.8 }));
+  grp.append(svgEl('rect', { x: bx, y: by + bs - sk * sc2, width: bs, height: sk * sc2, fill: 'none', stroke: '#64748b', 'stroke-width': 0.8 }));
+  [['A', sk / 2], ['B', sk + g / 2], ['C', sk + g + FLOOR.band / 2], ['D', sk + g + FLOOR.band + 22]].forEach(([t, X]) => {
+    const px = bx + X * sc2;
+    svg.append(svgEl('line', { x1: px, y1: by - 8, x2: px, y2: by, stroke: '#64748b', 'stroke-width': 0.8 }));
+    svg.append(svgEl('text', { x: px, y: by - 11, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: '#0f172a' }, t));
+  });
+  ['A  skirting 1.5 (same mosaic)', 'B  plain mosaic gap 13', 'C  border 5.5 (glass on both edges)', `D  diamonds ${FLOOR.diamond}, glass 0.5`].forEach((t, i) =>
+    svg.append(svgEl('text', { x: bx, y: by + bs + 16 + i * 14, 'font-size': 9.5, fill: '#334155' }, t)));
+}
+
+function drawCeilingView(svg, s, titleEl) {
+  svg.setAttribute('viewBox', '0 0 920 700');
+  titleEl.textContent = '2D Ceiling Plan — reflected (looking up · N up, W left, same orientation as the floor plan)';
+  const sc = Math.min(540 / Math.max(s.wall2W, 1), 460 / Math.max(s.wallW, 1));
+  const rw = s.wall2W * sc, rh = s.wallW * sc;
+  const x0 = (740 - rw) / 2, y0 = 105;
+  const wtp = WALL_T * sc;
+  setView2D(s, 'ceiling', x0, y0 + rh, sc, [x0 - wtp, y0 - wtp, x0 + rw + wtp, y0 + rh + wtp]);
+  const W = s.wall2W, L = s.wallW, AC_D = 22, TUBE_D = 4;
+  const f1 = v => +Number(v).toFixed(1);
+  const P = (X, Y) => [x0 + X * sc, y0 + rh - Y * sc];
+  const box = (X1, Y1, X2, Y2, attrs) => { const a = P(X1, Y2); return svgEl('rect', Object.assign({ x: a[0], y: a[1], width: (X2 - X1) * sc, height: (Y2 - Y1) * sc }, attrs)); };
+  const beam = { fill: 'url(#lintelHatch)', stroke: '#334155', 'stroke-width': 1.6 };
+
+  svg.append(box(0, 0, W, L, { fill: '#ffffff', stroke: '#cbd5e1', 'stroke-width': 1.5 }));
+
+  // chajja soffit (205↑) over the north strip, then lintels, then pillars
+  svg.append(box(0, L - s.chajjaW, W, L, { fill: 'rgba(148,163,184,0.28)', stroke: '#334155', 'stroke-dasharray': '5 4', 'stroke-width': 1.4 }));
+  svg.append(svgEl('text', { x: P(W * 0.3, 0)[0], y: P(0, L - s.chajjaW / 2)[1] - 2, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#334155' }, `CHAJJA UNDERSIDE (${s.chajjaW}D · ${s.chajjaY}↑)`));
+  svg.append(svgEl('text', { x: P(W * 0.3, 0)[0], y: P(0, L - s.chajjaW / 2)[1] + 11, 'text-anchor': 'middle', 'font-size': 8.5, fill: '#64748b' }, `loft above: ${s.w4LoftH} cm clear under the lintel`));
+  if (s.lintelD > 0) svg.append(box(0, 0, W, s.lintelD, beam));
+  if (s.w3LintelD > 0) svg.append(box(W - s.w3LintelD, 0, W, L, beam));
+  if (s.w4LintelD > 0) svg.append(box(0, L - s.w4LintelD, W, L, beam));
+  svg.append(svgEl('text', { x: P(W * 0.45, 0)[0], y: P(0, s.lintelD / 2)[1] + 3, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 700, fill: '#1e293b' }, `LINTEL W2 (${s.lintelH} H · +${s.lintelD} D)`));
+  svg.append(svgEl('text', { x: P(W * 0.45, 0)[0], y: P(0, L - s.w4LintelD / 2)[1] + 3, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 700, fill: '#1e293b' }, `LINTEL W4 (${s.w4LintelH} H · +${s.w4LintelD} D)`));
+  const l3x = P(W - s.w3LintelD / 2, 0)[0], l3y = P(0, 196)[1];
+  svg.append(svgEl('text', { x: l3x, y: l3y, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 700, fill: '#1e293b', transform: `rotate(-90 ${l3x} ${l3y})` }, 'LINTEL W3'));
+  svg.append(box(W - s.pillarW, 0, W, s.pillarD, { fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 1.8 }));
+  svg.append(box(W - s.w3PillarD, L - s.w3PillarW, W, L, { fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 1.8 }));
+
+  // AC and tube light on W3 (same Y span as the elevation: d from the north end)
+  const acLo = L - s.acRight, acHi = L - s.acLeft, tLo = L - s.tubeRight, tHi = L - s.tubeLeft;
+  svg.append(box(W - AC_D, acLo, W, acHi, { fill: '#ffffff', stroke: '#0f4c75', 'stroke-width': 2, rx: 3 }));
+  svg.append(box(W - TUBE_D, tLo, W, tHi, { fill: '#fef9c3', stroke: '#ca8a04', 'stroke-width': 1.4 }));
+  const acLx = P(W - AC_D - 3, 0)[0];
+  svg.append(svgEl('text', { x: acLx, y: P(0, acLo + (acHi - acLo) * 0.4)[1], 'text-anchor': 'end', 'font-size': 9, 'font-weight': 700, fill: '#0f4c75' }, '1.5T AC'));
+  svg.append(svgEl('text', { x: acLx, y: P(0, acLo + (acHi - acLo) * 0.4)[1] + 11, 'text-anchor': 'end', 'font-size': 8.5, fill: '#1d6fa5' }, `Z ${s.acY}–${s.acTop}`));
+  svg.append(svgEl('text', { x: P(W - 6, 0)[0], y: P(0, tHi)[1] - 6, 'text-anchor': 'end', 'font-size': 9, 'font-weight': 700, fill: '#854d0e' }, `Tube Z ${s.tubeY}–${s.tubeY + s.tubeH}`));
+
+  // bulb on W1
+  const bp = P(6.5, s.bulbCenterX);
+  svg.append(svgEl('circle', { cx: bp[0], cy: bp[1], r: 4.5 * sc, fill: '#facc15', stroke: '#a16207', 'stroke-width': 1.2 }));
+  svg.append(svgEl('text', { x: bp[0] + 12, y: bp[1] + 3, 'font-size': 9, 'font-weight': 700, fill: '#854d0e' }, 'Bulb (W1)'));
+
+  // ceiling fan 1200 mm at the centre
+  const fc = P(W / 2, L / 2), fr = 60 * sc;
+  svg.append(svgEl('circle', { cx: fc[0], cy: fc[1], r: fr, fill: 'none', stroke: '#94a3b8', 'stroke-dasharray': '4 3', 'stroke-width': 1.2 }));
+  [0, 120, 240].forEach(deg => {
+    const rad = (deg * Math.PI) / 180;
+    svg.append(svgEl('line', { x1: fc[0], y1: fc[1], x2: fc[0] + Math.cos(rad) * fr, y2: fc[1] + Math.sin(rad) * fr, stroke: '#475569', 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
+  });
+  svg.append(svgEl('circle', { cx: fc[0], cy: fc[1], r: 6, fill: '#ffffff', stroke: '#334155', 'stroke-width': 1.8 }));
+  svg.append(svgEl('text', { x: fc[0], y: fc[1] + fr + 14, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#475569' }, 'Windle Pro Fan (1200 mm · centre)'));
+  drawInnerH(svg, P(0, 0)[0], fc[0], fc[1], `${f1(W / 2)}`, '#1d4ed8', -4, 9);
+  drawInnerV(svg, fc[0], fc[1], P(0, 0)[1], `${f1(L / 2)}`, '#1d4ed8', 12, true, 9);
+  const tipX = W / 2 + 60, clrAc = f1(W - AC_D - tipX);
+  drawInnerH(svg, P(tipX, 0)[0], P(W - AC_D, 0)[0], P(0, 122)[1], `${clrAc}`, '#0f766e', -4, 9);
+
+  drawRoomShell(svg, s, x0, y0, rw, rh);
+
+  // notes
+  const lines = [
+    ['CEILING ITEMS (viewed from below)', true],
+    [`Ceiling height ${s.wallH} · white`, false],
+    [`W2 lintel ${s.lintelH}H × ${s.lintelD}D`, false],
+    [`W3 lintel ${s.w3LintelH}H × ${s.w3LintelD}D`, false],
+    [`W4 lintel ${s.w4LintelH}H × ${s.w4LintelD}D · W1 none`, false],
+    [`Chajja soffit ${s.chajjaY}↑ · ${s.chajjaW} deep`, false],
+    [`Fan centre (${f1(W / 2)}, ${f1(L / 2)}) · 120 dia`, false],
+    [`Fan tip → AC face ${clrAc} cm`, false],
+    [`Fan tip → W1 ${f1(W / 2 - 60)} cm`, false],
+    [`AC Y ${f1(acLo)}–${f1(acHi)} · Z ${s.acY}–${s.acTop}`, false],
+    [`Tube Y ${f1(tLo)}–${f1(tHi)} · Z ${s.tubeY}–${s.tubeY + s.tubeH}`, false],
+    [`Bulb on W1 · Y ${f1(s.bulbCenterX)} · Z ${s.bulbFloor}–${s.bulbFloor + s.bulbH}`, false]
+  ];
+  lines.forEach(([t, b], i) => svg.append(svgEl('text', { x: 700, y: 125 + i * 15, 'font-size': b ? 10.5 : 9.5, 'font-weight': b ? 700 : 400, fill: '#334155' }, t)));
+}
+
 /* ========================= MAIN 2D DISPATCH ========================= */
+// Register the current view's px<->cm mapping for the Measure tool.
+//   u = (px - ox) / sc         (along the wall, or X from West in the plan views)
+//   v = (oy - py) / sc         (height above the floor, or Y from South in the plan views)
+// bounds = measurable pixel rectangle [x1, y1, x2, y2]. The Unfolded view never registers (VIEW2D stays null → not measurable).
+function setView2D(s, key, ox, oy, sc, bounds) { VIEW2D = { s, key, ox, oy, sc, bounds, snaps: null }; }
+
 function render2D(s) {
   const svg = document.getElementById('drawing');
   svg.replaceChildren();
+  VIEW2D = null;
   addSvgDefs(svg);
   const titleEl = document.getElementById('title2d');
 
@@ -981,11 +1441,12 @@ function render2D(s) {
 
   } else if (current2DMode === 'wall1') {
     svg.setAttribute('viewBox', '0 0 980 820');
-    titleEl.textContent = '2D Elevation — Wall 1 (West Wall · Inside View)';
+    titleEl.textContent = '2D Elevation — Wall 1 (West Wall · Inside View · left = South, right = North)';
     const x0 = 85, y0 = 95;
     const sc = Math.min(580 / Math.max(s.wallW, 1), 640 / Math.max(s.wallH, 1));
     const pxW = s.wallW * sc, pxH = s.wallH * sc, floorY = y0 + pxH;
     const wx = cm => x0 + cm * sc, wy = cm => floorY - cm * sc;
+    setView2D(s, 'wall1', x0, floorY, sc, [x0, y0, x0 + pxW, floorY]);
     drawWall1Body(svg, s, x0, y0, sc, false);
     drawDimH(svg, x0, x0 + pxW, y0 - 52, `${s.wallW} cm`, '#0f172a');
     drawDimH(svg, wx(0), wx(s.w1X), y0 - 22, `${s.w1X}`, '#1d6fa5');
@@ -1006,11 +1467,12 @@ function render2D(s) {
 
   } else if (current2DMode === 'wall2') {
     svg.setAttribute('viewBox', '0 0 980 820');
-    titleEl.textContent = '2D Elevation — Wall 2 (South Wall · Inside View + Plan Strip)';
+    titleEl.textContent = '2D Elevation — Wall 2 (South Wall · Inside View + Plan Strip · left = East, right = West)';
     const x0 = 85, y0 = 90;
     const sc = Math.min(640 / Math.max(s.wall2W, 1), 540 / Math.max(s.wallH, 1));
     const pxW = s.wall2W * sc, pxH = s.wallH * sc, floorY = y0 + pxH;
     const wx = cm => x0 + cm * sc, wy = cm => floorY - cm * sc;
+    setView2D(s, 'wall2', x0, floorY, sc, [x0, y0, x0 + pxW, floorY]);
     drawWall2Body(svg, s, x0, y0, sc, false);
     drawDimH(svg, x0, x0 + pxW, y0 - 52, `${s.wall2W} cm (${s.w2FloorL} floor + 2×${s.skirtD} skirting)`, '#0f172a');
     drawDimH(svg, wx(0), wx(s.pillarW), y0 - 22, `${s.pillarW}`, '#334155');
@@ -1029,11 +1491,12 @@ function render2D(s) {
 
   } else if (current2DMode === 'wall3') {
     svg.setAttribute('viewBox', '0 0 980 820');
-    titleEl.textContent = '2D Elevation — Wall 3 (East Wall · Inside View + Plan Strip)';
+    titleEl.textContent = '2D Elevation — Wall 3 (East Wall · Inside View + Plan Strip · left = North, right = South)';
     const x0 = 85, y0 = 90;
     const sc = Math.min(580 / Math.max(s.wall3W, 1), 540 / Math.max(s.wallH, 1));
     const pxW = s.wall3W * sc, pxH = s.wallH * sc, floorY = y0 + pxH;
     const wx = cm => x0 + cm * sc, wy = cm => floorY - cm * sc;
+    setView2D(s, 'wall3', x0, floorY, sc, [x0, y0, x0 + pxW, floorY]);
     drawWall3Body(svg, s, x0, y0, sc, false);
     drawDimH(svg, x0, x0 + pxW, y0 - 52, `${s.wall3W} cm`, '#0f172a');
     drawDimH(svg, wx(0), wx(s.w3PillarW), y0 - 22, `${s.w3PillarW}`, '#334155');
@@ -1054,11 +1517,12 @@ function render2D(s) {
 
   } else if (current2DMode === 'wall4') {
     svg.setAttribute('viewBox', '0 0 980 820');
-    titleEl.textContent = '2D Elevation — Wall 4 (North Wall · Inside View + Plan Strip)';
+    titleEl.textContent = '2D Elevation — Wall 4 (North Wall · Inside View + Plan Strip · left = West, right = East)';
     const x0 = 85, y0 = 90;
     const sc = Math.min(640 / Math.max(s.wall4W, 1), 540 / Math.max(s.wallH, 1));
     const pxW = s.wall4W * sc, pxH = s.wallH * sc, floorY = y0 + pxH;
     const wx = cm => x0 + cm * sc, wy = cm => floorY - cm * sc;
+    setView2D(s, 'wall4', x0, floorY, sc, [x0, y0, x0 + pxW, floorY]);
     drawWall4Body(svg, s, x0, y0, sc, false);
     drawDimH(svg, x0, x0 + pxW, y0 - 52, `${s.wall4W} cm (Wall 1 West → Wall 3 East)`, '#0f172a');
     drawDimH(svg, wx(0), wx(s.doorW), y0 - 22, `${s.doorW} (Door)`, '#78350f');
@@ -1075,17 +1539,25 @@ function render2D(s) {
     drawDimV(svg, rx3, y0, floorY, `${s.wallH} cm`, '#0f172a');
     drawWall4PlanStrip(svg, s, x0, floorY + 44, sc);
 
+  } else if (current2DMode === 'floor') {
+    drawFloorView(svg, s, titleEl);
+
+  } else if (current2DMode === 'ceiling') {
+    drawCeilingView(svg, s, titleEl);
+
   } else if (current2DMode === 'plan') {
     svg.setAttribute('viewBox', '0 0 920 700');
     titleEl.textContent = '2D Top-Down Floor Plan — All 4 Walls (West, South, East & North)';
     const sc = Math.min(540 / Math.max(s.wall2W, 1), 460 / Math.max(s.wallW, 1));
     const rw = s.wall2W * sc, rh = s.wallW * sc;
-    const x0 = (740 - rw) / 2, y0 = 105, wallT = 14;
+    const x0 = (740 - rw) / 2, y0 = 105, wallT = WALL_T * sc;      // wall bands drawn to scale (12.7 cm)
     const FA = FURN.almirah, FT = FURN.table, FC = FURN.chair, FB = FURN.bed;
+    setView2D(s, 'plan', x0, y0 + rh, sc, [x0 - wallT, y0 - wallT, x0 + rw + wallT, y0 + rh + wallT]);
 
     svg.append(svgEl('rect', { x: x0, y: y0, width: rw, height: rh, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.5 }));
+    drawFloorSVG(svg, s, x0, y0, rh, sc, { note: false });
     const skPx = Math.max(2, s.skirtD * sc);
-    svg.append(svgEl('rect', { x: x0 + skPx, y: y0 + skPx, width: rw - 2 * skPx, height: rh - 2 * skPx, fill: 'none', stroke: '#94a3b8', 'stroke-dasharray': '3 3', 'stroke-width': 1 }));
+    svg.append(svgEl('rect', { x: x0 + skPx, y: y0 + skPx, width: rw - 2 * skPx, height: rh - 2 * skPx, fill: 'none', stroke: '#64748b', 'stroke-dasharray': '3 3', 'stroke-width': 1 }));
 
     svg.append(svgEl('rect', { x: x0 - wallT, y: y0 - wallT, width: wallT, height: rh + 2 * wallT, fill: '#0f172a' }));
     svg.append(svgEl('text', { x: x0 - wallT - 18, y: y0 + rh / 2, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#0f172a', transform: `rotate(-90 ${x0 - wallT - 18} ${y0 + rh / 2})` }, `WALL 1 — WEST (${s.wallW} cm)`));
@@ -1098,21 +1570,31 @@ function render2D(s) {
 
     // Door & window markers on W4
     svg.append(svgEl('rect', { x: x0, y: y0 - wallT, width: s.doorW * sc, height: wallT, fill: '#87CEEB', stroke: '#1e3a5f', 'stroke-width': 1 }));
-    svg.append(svgEl('text', { x: x0 + (s.doorW * sc) / 2, y: y0 + 16, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0c2d48' }, `Door (${s.doorW})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + (s.doorW * sc) / 2, y: y0 + 16, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0c2d48' }, SKIRT_LABEL), `Door (${s.doorW})`));
     svg.append(svgEl('rect', { x: x0 + s.w4WinX * sc, y: y0 - wallT + 2, width: s.w4WinW * sc, height: wallT - 4, fill: '#87CEEB', stroke: '#1e3a5f', 'stroke-width': 1 }));
-    svg.append(svgEl('text', { x: x0 + (s.w4WinX + s.w4WinW / 2) * sc, y: y0 + 16, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f4c75' }, `3-Door Win (${s.w4WinW})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + (s.w4WinX + s.w4WinW / 2) * sc, y: y0 + 16, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f4c75' }, SKIRT_LABEL), `3-Door Win (${s.w4WinW})`));
 
     // Chajja + cemented almirah
     svg.append(svgEl('rect', { x: x0, y: y0, width: rw, height: s.chajjaW * sc, fill: 'rgba(148,163,184,0.18)', stroke: '#334155', 'stroke-dasharray': '5 4', 'stroke-width': 1.4 }));
-    svg.append(svgEl('text', { x: x0 + (s.almX * sc) / 2, y: y0 + (s.chajjaW * sc) / 2 + 12, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#334155' }, `CHAJJA (${s.chajjaW}D · ${s.chajjaY}↑ · ${s.chajjaClearH} loft H)`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + (s.almX * sc) / 2, y: y0 + (s.chajjaW * sc) / 2 + 12, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#334155' }, SKIRT_LABEL), `CHAJJA (${s.chajjaW}D · ${s.chajjaY}↑ · ${s.chajjaClearH} loft H)`));
     svg.append(svgEl('rect', { x: x0 + s.almX * sc, y: y0, width: s.almLeftW * sc, height: s.almD * sc, fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 1.8 }));
     svg.append(svgEl('rect', { x: x0 + (s.wall4W - s.almRightW) * sc, y: y0, width: s.almRightW * sc, height: s.almD * sc, fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 1.8 }));
-    svg.append(svgEl('rect', { x: x0 + (s.almX + s.almLeftW) * sc, y: y0, width: s.almInnerW * sc, height: s.almInnerD * sc, fill: 'rgba(15,118,110,0.1)', stroke: '#0f766e', 'stroke-width': 1.2 }));
-    svg.append(svgEl('text', { x: x0 + (s.almX + s.almTotalW / 2) * sc, y: y0 + (s.almD * sc) / 2 + 4, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, `Almirah (${s.almInnerW}×${s.almInnerD})`));
+    // cemented almirah base: same stone mosaic as the floor
+    svg.append(svgEl('rect', { x: x0 + (s.almX + s.almLeftW) * sc, y: y0, width: s.almInnerW * sc, height: s.almInnerD * sc, fill: 'url(#floorClipStone)', stroke: '#0f766e', 'stroke-width': 1.2 }));
+    svg.append(svgEl('text', Object.assign({ x: x0 + (s.almX + s.almTotalW / 2) * sc, y: y0 + (s.almD * sc) / 2 + 4, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, SKIRT_LABEL), `Almirah (${s.almInnerW}×${s.almInnerD})`));
+
+    // Door swing — hinge on the West end of the door, leaf opens INTO the room (shown at 45° so it clears the W1 wall)
+    {
+      const dw = s.doorW * sc, ang = Math.PI / 4;
+      const tipX = x0 + dw * Math.cos(ang), tipY = y0 + dw * Math.sin(ang);
+      svg.append(svgEl('line', { x1: x0, y1: y0, x2: tipX, y2: tipY, stroke: '#1e3a5f', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
+      svg.append(svgEl('path', { d: `M ${x0 + dw} ${y0} A ${dw} ${dw} 0 0 1 ${tipX} ${tipY}`, fill: 'none', stroke: '#1e3a5f', 'stroke-dasharray': '4 3', 'stroke-width': 1.1 }));
+      svg.append(svgEl('circle', { cx: x0, cy: y0, r: 2.6, fill: '#1e3a5f' }));
+    }
 
     // Board D
     svg.append(svgEl('rect', { x: x0 + rw - s.bdW * sc, y: y0 + s.almD * sc, width: s.bdW * sc, height: s.bdD * sc, fill: '#16a34a', stroke: '#14532d', 'stroke-width': 1 }));
-    svg.append(svgEl('text', { x: x0 + rw - s.bdW * sc - 5, y: y0 + (s.almD + s.bdD) * sc + 2, 'text-anchor': 'end', 'font-size': 8.5, 'font-weight': 700, fill: '#166534' }, `Board D (${s.bdW}×${s.bdH})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + rw - s.bdW * sc - 5, y: y0 + (s.almD + s.bdD) * sc + 2, 'text-anchor': 'end', 'font-size': 8.5, 'font-weight': 700, fill: '#166534' }, SKIRT_LABEL), `Board D (${s.bdW}×${s.bdH})`));
 
     // Ceiling fan (1200 mm)
     const fanCx = x0 + rw / 2, fanCy = y0 + rh / 2, fanR = 60 * sc;
@@ -1122,13 +1604,13 @@ function render2D(s) {
       svg.append(svgEl('line', { x1: fanCx, y1: fanCy, x2: fanCx + Math.cos(rad) * fanR, y2: fanCy + Math.sin(rad) * fanR, stroke: '#475569', 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
     });
     svg.append(svgEl('circle', { cx: fanCx, cy: fanCy, r: 6, fill: '#ffffff', stroke: '#334155', 'stroke-width': 1.8 }));
-    svg.append(svgEl('text', { x: fanCx, y: fanCy + fanR + 14, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#475569' }, 'Windle Pro Fan (1200 mm · Center)'));
+    svg.append(svgEl('text', Object.assign({ x: fanCx, y: fanCy + fanR + 14, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#475569' }, SKIRT_LABEL), 'Windle Pro Fan (1200 mm · Center)'));
 
     // Furniture footprints
     if (showFurniture) {
-      const tGap = tableAlmGap(s);   // O2
+      const tGap = tableAlmGap(s);
 
-      // Wooden almirah (against W4, crown butting the cemented almirah — O1) + 3-sided crown
+      // Wooden almirah (against W4, centred between door frame and cemented almirah) + 3-sided crown
       const waX = x0 + (almirahCenterX(s) - FA.w / 2) * sc;
       const waY = y0 + 1 * sc;
       svg.append(svgEl('rect', { x: waX, y: waY, width: FA.w * sc, height: FA.d * sc, fill: 'rgba(180,83,9,0.22)', stroke: '#92400e', 'stroke-width': 1.8 }));
@@ -1143,15 +1625,13 @@ function render2D(s) {
         const x = sd < 0 ? waCx - crownHalfW : waCx + crownHalfW - bPx;
         svg.append(svgEl('rect', { x, y: waY, width: bPx, height: FA.crownSideLen * sc, fill: crownFill, stroke: '#6b4226', 'stroke-width': 1.3 }));
       });
-      svg.append(svgEl('text', { x: waCx, y: crownFrontY + 10, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#78350f' }, `Wooden Almirah (${FA.w}×${FA.d}) · crown 3-side`));
+      svg.append(svgEl('text', Object.assign({ x: waCx, y: crownFrontY + 10, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#78350f' }, SKIRT_LABEL), `Wooden Almirah (${FA.w}×${FA.d}) · crown 3-side`));
 
-      // Computer table (against W3, pushed south of Board D — O2)
+      // Computer table (top flush with W3, 1 cm south of the cemented almirah front)
       const ctX = x0 + rw - (FT.gapW3 + FT.d) * sc, ctY = y0 + (s.almD + tGap) * sc;
       svg.append(svgEl('rect', { x: ctX, y: ctY, width: FT.d * sc, height: FT.l * sc, fill: 'rgba(30,64,175,0.14)', stroke: '#1e40af', 'stroke-width': 1.8 }));
-      svg.append(svgEl('text', { x: ctX + (FT.d / 2) * sc, y: ctY + (FT.l / 2) * sc, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#1e3a8a' }, 'PC Table'));
-      svg.append(svgEl('text', { x: ctX + (FT.d / 2) * sc, y: ctY + (FT.l / 2) * sc + 11, 'text-anchor': 'middle', 'font-size': 8.2, fill: '#1e40af' }, `(${FT.l}×${FT.d})`));
-      // clearance table ↔ Board D
-      drawInnerV(svg, x0 + rw - (s.bdW + 6) * sc, y0 + (s.almD + s.bdD) * sc, ctY, `${FT.clearBoardD} cm`, '#166534', -8, true, 9);
+      svg.append(svgEl('text', Object.assign({ x: ctX + (FT.d / 2) * sc, y: ctY + (FT.l / 2) * sc, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#1e3a8a' }, SKIRT_LABEL), 'PC Table'));
+      svg.append(svgEl('text', Object.assign({ x: ctX + (FT.d / 2) * sc, y: ctY + (FT.l / 2) * sc + 11, 'text-anchor': 'middle', 'font-size': 8.2, fill: '#1e40af' }, SKIRT_LABEL), `(${FT.l}×${FT.d})`));
 
       // Office chair — west of the table (86 overall)
       const tableCenterFromNorth = s.almD + tGap + FT.l / 2;
@@ -1160,7 +1640,7 @@ function render2D(s) {
       const chY = y0 + (tableCenterFromNorth - 30) * sc;
       svg.append(svgEl('rect', { x: chX, y: chY, width: FC.overall * sc, height: 60 * sc, rx: 8, fill: 'rgba(51,65,85,0.16)', stroke: '#334155', 'stroke-width': 1.6 }));
       svg.append(svgEl('line', { x1: chX + FC.overall * sc - 2, y1: chY + 8 * sc, x2: chX + FC.overall * sc - 2, y2: chY + 52 * sc, stroke: '#1e293b', 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
-      svg.append(svgEl('text', { x: chX + (FC.overall / 2) * sc, y: chY + 30 * sc + 3, 'text-anchor': 'middle', 'font-size': 8.2, 'font-weight': 700, fill: '#1e293b' }, `Chair (${FC.overall})`));
+      svg.append(svgEl('text', Object.assign({ x: chX + (FC.overall / 2) * sc, y: chY + 30 * sc + 3, 'text-anchor': 'middle', 'font-size': 8.2, 'font-weight': 700, fill: '#1e293b' }, SKIRT_LABEL), `Chair (${FC.overall})`));
 
       // Single bed — pulled to the AC wall (W3), gap on the yellow-wall (W2) side, small gap to the table
       const bl = bedLayout(s);
@@ -1168,7 +1648,7 @@ function render2D(s) {
       const bedY = y0 + rh - (bl.south + FB.w) * sc;
       svg.append(svgEl('rect', { x: bedX, y: bedY, width: FB.l * sc, height: FB.w * sc, rx: 3, fill: 'rgba(13,148,136,0.16)', stroke: '#0f766e', 'stroke-width': 1.8 }));
       svg.append(svgEl('rect', { x: bedX + (FB.l - 34) * sc, y: bedY + ((FB.w - 56) / 2) * sc, width: 28 * sc, height: 56 * sc, rx: 3, fill: '#ffffff', stroke: '#0f766e', 'stroke-width': 1 }));
-      svg.append(svgEl('text', { x: bedX + 82 * sc, y: bedY + (FB.w / 2) * sc + 3, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f766e' }, `Single Bed (${FB.l}×${FB.w})`));
+      svg.append(svgEl('text', Object.assign({ x: bedX + 82 * sc, y: bedY + (FB.w / 2) * sc + 3, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#0f766e' }, SKIRT_LABEL), `Single Bed (${FB.l}×${FB.w})`));
       // gap to yellow wall, gap to table
       drawInnerV(svg, bedX + 100 * sc, y0 + rh - bl.south * sc, y0 + rh, `${bl.gapYellow} cm`, '#a16207', 12, true, 9.5);
       drawInnerV(svg, x0 + rw - (FT.d * 0.45) * sc, bedY, y0 + rh - bl.tableSouth * sc, `${bl.gapTable} cm`, '#be123c', 12, true, 9.5);
@@ -1178,21 +1658,21 @@ function render2D(s) {
     svg.append(svgEl('rect', { x: x0 + rw - s.w3LintelD * sc, y: y0, width: s.w3LintelD * sc, height: rh, fill: 'rgba(15,76,117,0.1)', stroke: '#0f4c75', 'stroke-dasharray': '4 3', 'stroke-width': 1.2 }));
 
     svg.append(svgEl('rect', { x: x0 + rw - s.pillarW * sc, y: y0 + rh - s.pillarD * sc, width: s.pillarW * sc, height: s.pillarD * sc, fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 2 }));
-    svg.append(svgEl('text', { x: x0 + rw - s.pillarW * sc - 6, y: y0 + rh - 6, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, `SE Pillar (${s.pillarW}×${s.pillarD})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + rw - s.pillarW * sc - 6, y: y0 + rh - 6, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, SKIRT_LABEL), `SE Pillar (${s.pillarW}×${s.pillarD})`));
     svg.append(svgEl('rect', { x: x0 + rw - s.w3PillarD * sc, y: y0, width: s.w3PillarD * sc, height: s.w3PillarW * sc, fill: 'url(#pillarHatch)', stroke: '#0f172a', 'stroke-width': 2 }));
-    svg.append(svgEl('text', { x: x0 + rw - s.w3PillarD * sc - 6, y: y0 + 14, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, `NE Pillar (${s.w3PillarW}×${s.w3PillarD})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + rw - s.w3PillarD * sc - 6, y: y0 + 14, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f172a' }, SKIRT_LABEL), `NE Pillar (${s.w3PillarW}×${s.w3PillarD})`));
 
     const baY = y0 + rh - (s.swX + s.swW) * sc;
     svg.append(svgEl('rect', { x: x0 - 1, y: baY, width: 6, height: s.swW * sc, fill: '#1d6fa5' }));
-    svg.append(svgEl('text', { x: x0 + 10, y: baY + (s.swW * sc) / 2 - 2, 'font-size': 9.5, 'font-weight': 700, fill: '#1d6fa5' }, `Board A (${s.swW}×${s.swH} cm, ${s.swY}↑)`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + 10, y: baY + (s.swW * sc) / 2 - 2, 'font-size': 9.5, 'font-weight': 700, fill: '#1d6fa5' }, SKIRT_LABEL), `Board A (${s.swW}×${s.swH} cm, ${s.swY}↑)`));
     const bcY = y0 + rh - (s.s16X + s.s16W) * sc;
     svg.append(svgEl('rect', { x: x0 + 5, y: bcY, width: 4, height: s.s16W * sc, fill: '#c2410c' }));
-    svg.append(svgEl('text', { x: x0 + 10, y: bcY + (s.s16W * sc) / 2 + 11, 'font-size': 9.5, 'font-weight': 700, fill: '#9a3412' }, `Board C (${s.s16W}×${s.s16H} cm, ${s.s16Y}↑)`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + 10, y: bcY + (s.s16W * sc) / 2 + 11, 'font-size': 9.5, 'font-weight': 700, fill: '#9a3412' }, SKIRT_LABEL), `Board C (${s.s16W}×${s.s16H} cm, ${s.s16Y}↑)`));
     const bbX = x0 + rw - (s.bbLeft + s.bbW) * sc;
     svg.append(svgEl('rect', { x: bbX, y: y0 + rh - 5, width: s.bbW * sc, height: 6, fill: '#3730a3' }));
-    svg.append(svgEl('text', { x: bbX + (s.bbW * sc) / 2, y: y0 + rh - 10, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#3730a3' }, `Board B (${s.bbW}×${s.bbH} cm, ${s.bbY}↑)`));
+    svg.append(svgEl('text', Object.assign({ x: bbX + (s.bbW * sc) / 2, y: y0 + rh - 10, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#3730a3' }, SKIRT_LABEL), `Board B (${s.bbW}×${s.bbH} cm, ${s.bbY}↑)`));
     svg.append(svgEl('rect', { x: x0 + rw - 10, y: y0 + s.acLeft * sc, width: 10, height: s.acW * sc, fill: '#0f4c75', opacity: 0.75 }));
-    svg.append(svgEl('text', { x: x0 + rw - 16, y: y0 + (s.acLeft + s.acW / 2) * sc + 4, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f4c75' }, `AC (${s.acW}×${s.acH}) + Tube (${s.tubeW}×${s.tubeH})`));
+    svg.append(svgEl('text', Object.assign({ x: x0 + rw - 16, y: y0 + (s.acLeft + s.acW / 2) * sc + 4, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#0f4c75' }, SKIRT_LABEL), `AC (${s.acW}×${s.acH}) + Tube (${s.tubeW}×${s.tubeH})`));
 
     const cx = 825, cy = 155;
     svg.append(svgEl('circle', { cx, cy, r: 42, fill: '#fff', stroke: '#cbd5e1', 'stroke-width': 1.5 }));
@@ -1213,15 +1693,17 @@ function render2D(s) {
   }
   document.getElementById('calcSummary').textContent =
     `W1 West: ${fmtCm(s.wallW)} · W2 South: ${fmtCm(s.wall2W)} (${fmtCm(s.w2FloorL)} floor) · W3 East: ${fmtCm(s.wall3W)} · W4 North: ${fmtCm(s.wall4W)}`;
-}
 
+  // redraw measurement overlays for the view that was just drawn (defined in Part 3)
+  if (typeof refreshMeasure2D === 'function') refreshMeasure2D();
+}
 /* ========================= 3D THREE.JS RENDERER ========================= */
 // Coordinates: Wall 2 (South) at Z=0 facing +Z; Wall 3 (East, AC wall) at X=-wall2W/2; Wall 1 (West) at X=+wall2W/2; North = +Z (Z=wallW); Y = up.
 let scene, camera, renderer, wallGroup;
 let cutawayEnabled = true;
 let cutawayWalls = [];
 let spherical = { theta: 0.38, phi: 1.08, radius: 640 };
-let target = new THREE.Vector3(0, 145, 135);
+let target = (typeof THREE !== 'undefined') ? new THREE.Vector3(0, 145, 135) : null;
 
 function updateWallCutaway() {
   if (!camera) return;
@@ -1247,11 +1729,11 @@ function setCamPreset(p) {
   const cx = 0, cy = s.wallH * 0.46, cz = s.wallW * 0.5;
   target.set(cx, cy, cz);
   if (p === 'iso') spherical = { theta: 0.36, phi: 1.06, radius: 640 };
-  else if (p === 'wall1') spherical = { theta: -Math.PI / 2, phi: Math.PI / 2 - 0.05, radius: 520 };
-  else if (p === 'wall2') spherical = { theta: 0, phi: Math.PI / 2 - 0.05, radius: 560 };
-  else if (p === 'wall3') spherical = { theta: Math.PI / 2, phi: Math.PI / 2 - 0.05, radius: 520 };
-  else if (p === 'wall4') spherical = { theta: Math.PI, phi: Math.PI / 2 - 0.05, radius: 560 };
-  else if (p === 'top') { target.set(0, 10, cz); spherical = { theta: 0, phi: 0.14, radius: 700 }; }
+  else if (p === 'wall1') spherical = { theta: -Math.PI / 2, phi: Math.PI / 2 - 0.05, radius: 520 };   // looks at W1: left = South, right = North
+  else if (p === 'wall2') spherical = { theta: 0, phi: Math.PI / 2 - 0.05, radius: 560 };              // looks at W2: left = East, right = West
+  else if (p === 'wall3') spherical = { theta: Math.PI / 2, phi: Math.PI / 2 - 0.05, radius: 520 };   // looks at W3: left = North, right = South
+  else if (p === 'wall4') spherical = { theta: Math.PI, phi: Math.PI / 2 - 0.05, radius: 560 };        // looks at W4: left = West, right = East
+  else if (p === 'top') { target.set(0, 10, cz); spherical = { theta: Math.PI, phi: 0.14, radius: 700 }; }   // North up, West left (= 2D Floor Plan)
   updateCamera();
 }
 
@@ -1309,8 +1791,9 @@ function init3D() {
 
   document.querySelectorAll('[data-cam]').forEach(btn => btn.addEventListener('click', () => setCamPreset(btn.dataset.cam)));
   window.addEventListener('resize', resize3D);
+  initMeasure3D();
   setCamPreset('iso');
-  (function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); })();
+  (function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); updateMeasure3D(); })();
 }
 function resize3D() {
   if (!renderer || !camera) return;
@@ -1340,8 +1823,9 @@ function render3D(s) {
   while (wallGroup.children.length) wallGroup.remove(wallGroup.children[0]);
   cutawayWalls = [];
 
-  const wallT = 14;
+  const wallT = WALL_T;                     // 12.7 cm (5 in) — same as the 2D shells and the exports
   const halfX = s.wall2W / 2;
+  MEAS.halfX = halfX;                       // used by the Measure tool to convert 3D <-> plan coordinates
   const zMax = s.wallW;
   const FA = FURN.almirah, FT = FURN.table, FB = FURN.bed, FC = FURN.chair;
 
@@ -1349,10 +1833,12 @@ function render3D(s) {
   floor.position.set(0, -2, zMax / 2); floor.receiveShadow = true; wallGroup.add(floor);
   const grid = new THREE.GridHelper(Math.max(s.wall2W, zMax) + 40, 20, 0x94a3b8, 0xcbd5e1);
   grid.position.set(0, 0.2, zMax / 2); wallGroup.add(grid);
+  addFloorMosaic3D(s, wallGroup);
 
   const wallMatWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
   const wallMatS = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.78 });
-  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 });
+  // Skirting + cemented-almirah base: SAME stone-chip mosaic as the floor (same palette, same chip size)
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.65 });
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
   const lintelMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 });
 
@@ -1369,7 +1855,7 @@ function render3D(s) {
   w2Mesh.position.set(0, s.wallH / 2, -wallT / 2); gW2.add(w2Mesh);
   if (s.skirtH > 0 && s.skirtD > 0) {
     const sk2Len = Math.max(0, s.wall2W - s.pillarW);
-    const sk2 = new THREE.Mesh(new THREE.BoxGeometry(sk2Len, s.skirtH, s.skirtD), skirtMat);
+    const sk2 = mosaicBox(sk2Len, s.skirtH, s.skirtD, stoneMat);
     sk2.position.set(-halfX + s.pillarW + sk2Len / 2, s.skirtH / 2, s.skirtD / 2); gW2.add(sk2);
   }
   if (s.lintelH > 0 && s.lintelD > 0) {
@@ -1395,7 +1881,7 @@ function render3D(s) {
   const w1Mesh = new THREE.Mesh(new THREE.BoxGeometry(wallT, s.wallH, zMax), wallMatWhite);
   w1Mesh.position.set(halfX + wallT / 2, s.wallH / 2, zMax / 2); gW1.add(w1Mesh);
   if (s.skirtH > 0 && s.skirtD > 0) {
-    const sk1 = new THREE.Mesh(new THREE.BoxGeometry(s.skirtD, s.skirtH, zMax), skirtMat);
+    const sk1 = mosaicBox(s.skirtD, s.skirtH, zMax, stoneMat);
     sk1.position.set(halfX - s.skirtD / 2, s.skirtH / 2, zMax / 2); gW1.add(sk1);
   }
   function addW1Window(zStart, wCm, hCm) {
@@ -1436,7 +1922,7 @@ function render3D(s) {
   w3Mesh.position.set(-halfX - wallT / 2, s.wallH / 2, zMax / 2); gW3.add(w3Mesh);
   if (s.skirtH > 0 && s.skirtD > 0) {
     const sk3Len = Math.max(0, zMax - s.w3PillarW - s.w3RightPillarW);
-    const sk3 = new THREE.Mesh(new THREE.BoxGeometry(s.skirtD, s.skirtH, sk3Len), skirtMat);
+    const sk3 = mosaicBox(s.skirtD, s.skirtH, sk3Len, stoneMat);
     sk3.position.set(-halfX + s.skirtD / 2, s.skirtH / 2, w3Z(s.w3PillarW + sk3Len / 2)); gW3.add(sk3);
   }
   if (s.w3LintelH > 0 && s.w3LintelD > 0) {
@@ -1512,11 +1998,11 @@ function render3D(s) {
   const w4Dbl2 = new THREE.Mesh(new THREE.BoxGeometry(w4DblW / 2 - 0.6, w4WinInH, 5.2), doorMat);
   w4Dbl2.position.set(w4X(s.w4WinX + s.chowkhatT + w4SingleW + s.chowkhatT + w4DblW * 0.75), w4WinCy, zMax - 1.1); gW4.add(w4Dbl2);
   if (s.skirtH > 0 && s.skirtD > 0) {
-    const sk4Win = new THREE.Mesh(new THREE.BoxGeometry(s.w4WinW, s.skirtH, s.skirtD), skirtMat);
+    const sk4Win = mosaicBox(s.w4WinW, s.skirtH, s.skirtD, stoneMat);
     sk4Win.position.set(w4WinCx, s.skirtH / 2, zMax - s.skirtD / 2); gW4.add(sk4Win);
   }
 
-  // Cemented almirah
+  // Cemented almirah — skirting and base use the SAME stone mosaic as the floor
   const almMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.8 });
   const almSlabMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
   const almL = new THREE.Mesh(new THREE.BoxGeometry(s.almLeftW, s.chajjaY, s.almD), almMat);
@@ -1526,11 +2012,11 @@ function render3D(s) {
   const almInCenterX = w4X(s.almX + s.almLeftW + s.almInnerW / 2);
   const almInZ = zMax - s.almInnerD / 2;
   if (s.almBaseH > 0) {
-    const almBase = new THREE.Mesh(new THREE.BoxGeometry(s.almInnerW, s.almBaseH, s.almInnerD), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 }));
+    const almBase = mosaicBox(s.almInnerW, s.almBaseH, s.almInnerD, stoneMat);
     almBase.position.set(almInCenterX, s.almBaseH / 2, almInZ); gW4.add(almBase);
   }
   if (s.skirtH > 0 && s.skirtD > 0) {
-    const almSkirt = new THREE.Mesh(new THREE.BoxGeometry(s.almInnerW, s.skirtH, s.skirtD), skirtMat);
+    const almSkirt = mosaicBox(s.almInnerW, s.skirtH, s.skirtD, stoneMat);
     almSkirt.position.set(almInCenterX, s.almBaseH + s.skirtH / 2, zMax - s.skirtD / 2); gW4.add(almSkirt);
   }
   const s1Bot = s.almBaseH + s.almBotH, s1Top = s1Bot + s.almSlab1T;
@@ -1564,11 +2050,8 @@ function render3D(s) {
   furnitureGroup.visible = showFurniture;
   wallGroup.add(furnitureGroup);
 
-  // 1. WOODEN ALMIRAH — 90×42.5×179 (12 legs).
+  // 1. WOODEN ALMIRAH — 90×42.5×179 (12 legs), centred between the door frame and the cemented almirah (centre 148.75 from W1).
   //    CROWN on ALL THREE sides (front + left + right), NO crown at back. 2.5 high, border 5.
-  //    Front border sits 5 cm in front of the body face. Side borders run the FULL 42.5 depth of the body and
-  //    project (95.5−90)/2 = 2.75 cm (≈ half of 5) beyond the body sides; the other 2.25 cm rests on the body top.
-  //    O1: centred so the 95.5 crown stops crownGapCement (0.5) short of the cemented almirah → centre = 146.25 from W1.
   const waGroup = new THREE.Group();
   const waCenterX = w4X(almirahCenterX(s));
   const waZ = zMax - FA.d / 2 - 1;
@@ -1608,7 +2091,6 @@ function render3D(s) {
   furnitureGroup.add(waGroup);
 
   // 2. COMPUTER TABLE (93 along W3 × 62.5 deep × 80.5 H, keyboard tray 72.5 H)
-  //    O2: pushed south so its north end is clearBoardD (2) clear of Board D → gap to cemented almirah = bdD + 2 = 8
   const ctGroup = new THREE.Group();
   const topT = 2.5;
   const ctTopMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 });
@@ -1623,8 +2105,7 @@ function render3D(s) {
   ctGroup.position.set(-halfX + FT.gapW3 + FT.d / 2, 0, ctCenterZ);
   furnitureGroup.add(ctGroup);
 
-  // 3. SINGLE BED 183×97.5, total H 51 = 18 legs + 33 box.
-  //    Pulled to the AC wall (W3): east end touches the W3 skirting. Gap toward the yellow wall (W2) = pillar projection + 1.
+  // 3. SINGLE BED 183×97.5, total H 51 = 18 legs + 33 box. Pulled to the AC wall (W3).
   const bl = bedLayout(s);
   const bedGroup = new THREE.Group();
   const bedWoodMat = new THREE.MeshStandardMaterial({ color: 0x7c4a27, roughness: 0.65 });
@@ -1668,12 +2149,510 @@ function render3D(s) {
   furnitureGroup.add(chairGroup);
 
   updateWallCutaway();
+  rebuildSnap3D();              // corner snap points for the Measure tool
+  rebuildMeasure3DDom();        // re-create the 3D measurement overlay
 }
 
 function updateAll() {
   const s = getState();
+  // any room-dimension change invalidates the saved measurement points → clear them (as agreed)
+  const sig = Object.keys(DEFAULTS).map(k => s[k]).join('|');
+  if (MEAS.sig !== null && sig !== MEAS.sig && (MEAS.items.length || MEAS.pending)) {
+    MEAS.items = []; MEAS.pending = null; MEAS.selected = null; MEAS.hover = null; M3.hover = null;
+    flashMeasHint('Room dimensions changed — measurements were cleared.');
+  }
+  MEAS.sig = sig;
   render2D(s);
   render3D(s);
+  renderMeasurePanel();
+}
+
+/* ========================= MEASURE TOOL (2D + 3D) =========================
+   2D views : wall elevations (W1–W4), Floor Plan, Floor Mosaic, Ceiling Plan. (Unfolded is intentionally not measurable.)
+   3D view  : any visible surface; snaps to box corners.
+   Stored coordinates (cm):
+     wall views   [along the wall from the view's LEFT end, height above floor]
+     plan views   [X from West face, Y from South face]
+     3D           [X from West face, Y from South face, Z height above floor]                                   */
+const byId = id => document.getElementById(id);
+const PLAN_VIEWS = ['plan', 'floor', 'ceiling'];
+const VIEW_NAMES = { wall1: 'W1 West wall', wall2: 'W2 South wall', wall3: 'W3 East wall', wall4: 'W4 North wall', plan: 'Floor Plan', floor: 'Floor Mosaic', ceiling: 'Ceiling Plan', '3d': '3D model' };
+const WALL_START = { wall1: 'South end', wall2: 'East end', wall3: 'North end', wall4: 'West end' };
+const MEAS_COL = '#e11d48';
+const r2 = v => Math.round(v * 100) / 100;
+let measHintTimer = null;
+
+function mel(tag, attrs) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+// ---- results maths + text ----
+function measCalc(it) {
+  if (it.mode === '3d') {
+    const d = [0, 1, 2].map(i => Math.abs(it.b[i] - it.a[i]));
+    return { dist: Math.hypot(d[0], d[1], d[2]), comps: `ΔX ${fmtCm(d[0])} · ΔY ${fmtCm(d[1])} · ΔZ ${fmtCm(d[2])}` };
+  }
+  const du = Math.abs(it.b[0] - it.a[0]), dv = Math.abs(it.b[1] - it.a[1]);
+  const plan = PLAN_VIEWS.includes(it.view);
+  return { dist: Math.hypot(du, dv), comps: plan ? `ΔX ${fmtCm(du)} · ΔY ${fmtCm(dv)}` : `↔ ${fmtCm(du)} · ↕ ${fmtCm(dv)}` };
+}
+function measPtText(it, p) {
+  if (it.mode === '3d') return `X ${fmtCm(p[0])} · Y ${fmtCm(p[1])} · Z ${fmtCm(p[2])}`;
+  if (PLAN_VIEWS.includes(it.view)) return `X ${fmtCm(p[0])} · Y ${fmtCm(p[1])}`;
+  return `${fmtCm(p[0])} from ${WALL_START[it.view]} · ↑ ${fmtCm(p[1])}`;
+}
+
+// ---- hint line in the top bar ----
+function setMeasHint(t) { byId('measHint').textContent = t; }
+function updateMeasureHint() {
+  if (!MEAS.on) { setMeasHint(''); return; }
+  if (MEAS.pending) {
+    setMeasHint(`Point A set (${MEAS.pending.mode === '3d' ? '3D' : VIEW_NAMES[MEAS.pending.view]}) — now click point B · Esc cancels`);
+    return;
+  }
+  setMeasHint(current2DMode === 'unfolded'
+    ? 'Click A then B in 3D — or open a wall tab / Floor Plan for 2D (the Unfolded view can’t be measured)'
+    : 'Click point A, then point B (2D or 3D) · Esc stops');
+}
+function flashMeasHint(t) {
+  setMeasHint(t);
+  clearTimeout(measHintTimer);
+  measHintTimer = setTimeout(updateMeasureHint, 3500);
+}
+
+// ---- placing points ----
+function measPlace(mode, view, pt) {
+  const p = MEAS.pending;
+  if (p && p.mode === mode && p.view === view) {
+    if (Math.hypot(...pt.map((v, i) => v - p.a[i])) < 0.05) { flashMeasHint('Point B is the same as A — pick a different point.'); return; }
+    const it = { id: MEAS.nextId++, mode, view, a: p.a, b: pt };
+    MEAS.items.push(it);
+    MEAS.selected = it.id;
+    MEAS.pending = null;
+  } else {
+    MEAS.pending = { mode, view, a: pt };
+  }
+  afterMeasureChange();
+}
+function afterMeasureChange() {
+  drawMeasure2D();
+  rebuildMeasure3DDom();
+  renderMeasurePanel();
+  updateMeasureHint();
+}
+function setMeasure(on) {
+  MEAS.on = on;
+  if (!on) { MEAS.pending = null; MEAS.hover = null; M3.hover = null; hideSnapMarker3D(); }
+  byId('measureBtn').classList.toggle('meas-on', on);
+  byId('measureBtn').textContent = on ? '📏 Measure: ON' : '📏 Measure: OFF';
+  document.body.classList.toggle('measuring', on);
+  byId('viewport3d').classList.toggle('measuring', on);
+  afterMeasureChange();
+}
+function measUndo() {
+  if (MEAS.pending) MEAS.pending = null;
+  else MEAS.items.pop();
+  MEAS.selected = MEAS.items.length ? MEAS.items[MEAS.items.length - 1].id : null;
+  afterMeasureChange();
+}
+function measClear() {
+  MEAS.items = []; MEAS.pending = null; MEAS.selected = null;
+  afterMeasureChange();
+}
+function selectMeasure(id) {
+  const it = MEAS.items.find(i => i.id === id);
+  if (!it) return;
+  MEAS.selected = id;
+  if (it.mode === '2d') {
+    if (byId('views').classList.contains('hide-2d')) set2dVisible(true);
+    if (current2DMode !== it.view) {
+      const b = document.querySelector(`#wall2dTabs button[data-view2d="${it.view}"]`);
+      if (b) b.click();
+    }
+  }
+  afterMeasureChange();
+  (it.mode === '2d' ? byId('drawing') : byId('viewport3d')).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ---- results panel (end of the page) ----
+function renderMeasurePanel() {
+  const n = MEAS.items.length;
+  byId('measCount').textContent = n;
+  byId('measGoBtn').textContent = `Results (${n}) ↓`;
+  byId('measEmpty').style.display = n ? 'none' : '';
+  byId('measTable').style.display = n ? '' : 'none';
+  const body = byId('measBody');
+  body.replaceChildren();
+  MEAS.items.forEach((it, i) => {
+    const c = measCalc(it);
+    const tr = document.createElement('tr');
+    tr.dataset.id = it.id;
+    if (it.id === MEAS.selected) tr.className = 'sel';
+    const cells = [i + 1, VIEW_NAMES[it.view], fmtCm(c.dist), c.comps, measPtText(it, it.a), measPtText(it, it.b)];
+    cells.forEach((txt, ci) => {
+      const td = document.createElement('td');
+      td.textContent = txt;
+      if (ci === 2) td.className = 'dist';
+      tr.append(td);
+    });
+    const tdDel = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.title = 'Delete this measurement'; btn.textContent = '✕';
+    tdDel.append(btn); tr.append(tdDel);
+    body.append(tr);
+  });
+}
+function copyMeasures() {
+  if (!MEAS.items.length) { flashMeasHint('Nothing to copy yet — place two points first.'); return; }
+  const rows = [['#', 'View', 'Distance', 'Distance (cm)', 'Components', 'From', 'To']];
+  MEAS.items.forEach((it, i) => {
+    const c = measCalc(it);
+    rows.push([i + 1, VIEW_NAMES[it.view], fmtCm(c.dist), c.dist.toFixed(2), c.comps, measPtText(it, it.a), measPtText(it, it.b)]);
+  });
+  const text = rows.map(r => r.join('\t')).join('\n');
+  const done = () => {
+    const b = byId('measCopyBtn');
+    b.textContent = '✓ Copied';
+    setTimeout(() => { b.textContent = '⧉ Copy values'; }, 1500);
+  };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (err) { alert('Copy failed — select the table and copy it manually.'); }
+    ta.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
+
+/* ---------- 2D measuring ---------- */
+function svgRatio() {                                   // SVG user units per screen pixel
+  const svg = byId('drawing'), vb = svg.viewBox.baseVal;
+  return vb && vb.width ? vb.width / Math.max(1, svg.clientWidth || vb.width) : 1;
+}
+function svgPoint(e) {
+  const svg = byId('drawing'), m = svg.getScreenCTM();
+  if (!m) return null;
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform(m.inverse());
+  return [p.x, p.y];
+}
+function pointInPoly(q, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > q[1]) !== (yj > q[1]) && q[0] < (xj - xi) * (q[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+// Snap points = corners / centres of the drawn shapes (read from the SVG itself) + mosaic ring / diamond tips
+function collectSnaps2D() {
+  const V = VIEW2D, svg = byId('drawing'), seen = new Set(), out = [];
+  const b = V.bounds, e = 1.5;
+  const add = (x, y) => {
+    if (!isFinite(x) || !isFinite(y) || x < b[0] - e || x > b[2] + e || y < b[1] - e || y > b[3] + e) return;
+    const key = Math.round(x * 2) + ',' + Math.round(y * 2);
+    if (seen.has(key)) return;
+    seen.add(key); out.push([x, y]);
+  };
+  const num = (el, a) => parseFloat(el.getAttribute(a)) || 0;
+  svg.querySelectorAll('rect,polygon,circle,line').forEach(el => {
+    if (el.closest('defs,clipPath,pattern,#measLayer2d')) return;
+    const tag = el.tagName;
+    if (tag === 'rect') {
+      const x = num(el, 'x'), y = num(el, 'y'), w = num(el, 'width'), h = num(el, 'height');
+      if (w < 1 || h < 1) return;
+      const fill = el.getAttribute('fill') || '';
+      if (fill.indexOf('rgba(255,255,255') === 0) return;                  // label pills
+      if (fill === '#ffffff' && w < 40 && h < 20) return;                   // small label boxes
+      add(x, y); add(x + w, y); add(x, y + h); add(x + w, y + h); add(x + w / 2, y + h / 2);
+    } else if (tag === 'polygon') {
+      (el.getAttribute('points') || '').trim().split(/\s+/).forEach(pp => {
+        const q = pp.split(',').map(Number);
+        add(q[0], q[1]);
+      });
+    } else if (tag === 'circle') {
+      add(num(el, 'cx'), num(el, 'cy'));
+    } else {
+      if (el.getAttribute('stroke-dasharray') || num(el, 'stroke-width') < 1.6) return;   // skip dimension lines
+      add(num(el, 'x1'), num(el, 'y1')); add(num(el, 'x2'), num(el, 'y2'));
+    }
+  });
+  const P = q => [V.ox + q[0] * V.sc, V.oy - q[1] * V.sc];
+  if (V.key === 'floor' || V.key === 'plan') {
+    [0, FLOOR.band, FLOOR_FIELD_D].forEach(d => floorRing(V.s, d).forEach(q => { const p = P(q); add(p[0], p[1]); }));
+  }
+  if (V.key === 'floor') {
+    const ring = floorRing(V.s, FLOOR_FIELD_D);
+    floorDiamonds(V.s).forEach(c => diamondPts(c).forEach(q => { if (pointInPoly(q, ring)) { const p = P(q); add(p[0], p[1]); } }));
+  }
+  return out;
+}
+function nearestSnap2D(p, r) {
+  const V = VIEW2D;
+  if (!V.snaps) V.snaps = collectSnaps2D();
+  let best = null, bd = r;
+  for (const q of V.snaps) {
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d <= bd) { bd = d; best = q; }
+  }
+  return best;
+}
+function pick2D(e) {
+  const V = VIEW2D;
+  if (!V) return null;
+  const p = svgPoint(e);
+  if (!p) return null;
+  const k = svgRatio(), b = V.bounds, pad = 4 * k;
+  if (p[0] < b[0] - pad || p[0] > b[2] + pad || p[1] < b[1] - pad || p[1] > b[3] + pad) return null;
+  let px = p, snapped = false;
+  if (MEAS.snap) { const sn = nearestSnap2D(p, 11 * k); if (sn) { px = sn; snapped = true; } }
+  return { px, snapped, uv: [(px[0] - V.ox) / V.sc, (V.oy - px[1]) / V.sc] };
+}
+function drawMeasure2D() {
+  const svg = byId('drawing');
+  const old = svg.querySelector('#measLayer2d');
+  if (old) old.remove();
+  const V = VIEW2D;
+  if (!V) return;
+  const vb = svg.viewBox.baseVal, k = svgRatio();
+  const g = mel('g', { id: 'measLayer2d', 'pointer-events': 'none' });
+  const P = q => [V.ox + q[0] * V.sc, V.oy - q[1] * V.sc];
+  const dot = (p, col) => g.append(mel('circle', { cx: p[0], cy: p[1], r: 3.6 * k, fill: '#ffffff', stroke: col, 'stroke-width': 1.8 * k }));
+  const guide = (a, b, col) => g.append(mel('path', { d: `M ${a[0]} ${a[1]} L ${b[0]} ${a[1]} L ${b[0]} ${b[1]}`, fill: 'none', stroke: col, 'stroke-width': k, 'stroke-dasharray': `${2 * k} ${3 * k}`, opacity: 0.7 }));
+  const label = (x, y, l1, l2, col, sel, dashed) => {
+    const w = (Math.max(l1.length * 7.4, l2.length * 5.6) + 14) * k, h = 31 * k;
+    const cx = Math.min(Math.max(x, w / 2 + 2), vb.width - w / 2 - 2);
+    const cy = Math.min(Math.max(y - 4 * k, h / 2 + 2), vb.height - h / 2 - 2);
+    g.append(mel('rect', { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: 4 * k, fill: 'rgba(255,255,255,0.96)', stroke: col, 'stroke-width': (sel ? 2 : 1.2) * k, 'stroke-dasharray': dashed ? `${4 * k} ${3 * k}` : 'none' }));
+    const t1 = mel('text', { x: cx, y: cy - 3 * k, 'text-anchor': 'middle', 'font-size': 11.5 * k, 'font-weight': 800, fill: '#9f1239' });
+    t1.textContent = l1; g.append(t1);
+    const t2 = mel('text', { x: cx, y: cy + 10 * k, 'text-anchor': 'middle', 'font-size': 9.5 * k, 'font-weight': 600, fill: '#475569' });
+    t2.textContent = l2; g.append(t2);
+  };
+
+  MEAS.items.filter(it => it.mode === '2d' && it.view === V.key).forEach(it => {
+    const a = P(it.a), b = P(it.b), sel = it.id === MEAS.selected, col = sel ? '#be123c' : MEAS_COL, c = measCalc(it);
+    guide(a, b, col);
+    g.append(mel('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: col, 'stroke-width': (sel ? 3 : 2) * k }));
+    dot(a, col); dot(b, col);
+    label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, fmtCm(c.dist), c.comps, col, sel, false);
+  });
+
+  const pend = MEAS.pending;
+  if (pend && pend.mode === '2d' && pend.view === V.key) {
+    const a = P(pend.a);
+    const h = MEAS.hover;
+    if (h) {
+      const b = h.px;
+      const c = measCalc({ mode: '2d', view: V.key, a: pend.a, b: [r2(h.uv[0]), r2(h.uv[1])] });
+      guide(a, b, MEAS_COL);
+      g.append(mel('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: MEAS_COL, 'stroke-width': 2 * k, 'stroke-dasharray': `${6 * k} ${4 * k}` }));
+      label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, fmtCm(c.dist), c.comps, MEAS_COL, false, true);
+    }
+    dot(a, MEAS_COL);
+  }
+  if (MEAS.on && MEAS.hover && MEAS.hover.snapped) {
+    const q = MEAS.hover.px, s = 11 * k;
+    g.append(mel('rect', { x: q[0] - s / 2, y: q[1] - s / 2, width: s, height: s, fill: 'rgba(22,163,74,0.2)', stroke: '#16a34a', 'stroke-width': 2 * k }));
+  }
+  svg.append(g);
+}
+// Called at the end of every render2D(): the SVG was rebuilt, so redraw the overlay
+function refreshMeasure2D() {
+  if (MEAS.pending && MEAS.pending.mode === '2d' && (!VIEW2D || MEAS.pending.view !== VIEW2D.key)) MEAS.pending = null;
+  MEAS.hover = null;
+  drawMeasure2D();
+  updateMeasureHint();
+}
+function initMeasure2D() {
+  const svg = byId('drawing');
+  let raf = 0, last = null;
+  svg.addEventListener('pointermove', e => {
+    if (!MEAS.on || !VIEW2D) return;
+    last = e;
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; MEAS.hover = pick2D(last); drawMeasure2D(); });
+  });
+  svg.addEventListener('pointerleave', () => { if (MEAS.hover) { MEAS.hover = null; drawMeasure2D(); } });
+  svg.addEventListener('click', e => {
+    if (!MEAS.on) return;
+    if (!VIEW2D) { flashMeasHint('The Unfolded view can’t be measured — open W1–W4, Floor Plan, Floor Mosaic or Ceiling Plan.'); return; }
+    const q = pick2D(e);
+    if (!q) { flashMeasHint('Click inside the drawing area of this view.'); return; }
+    measPlace('2d', VIEW2D.key, [r2(q.uv[0]), r2(q.uv[1])]);
+  });
+}
+
+/* ---------- 3D measuring ---------- */
+// scene (x, y, z)  <->  plan [X from West, Y from South, Z height]
+const toPlan = v => [r2(MEAS.halfX - v.x), r2(v.z), r2(v.y)];
+const fromPlan = a => new THREE.Vector3(MEAS.halfX - a[0], a[2], a[1]);
+function deepVisible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function hideSnapMarker3D() { const m = byId('measSnap3d'); if (m) m.style.display = 'none'; }
+
+function rebuildSnap3D() {
+  M3.snap = [];
+  if (!wallGroup || typeof THREE === 'undefined') return;
+  wallGroup.updateMatrixWorld(true);
+  wallGroup.traverse(m => {
+    if (!m.isMesh || m.userData.noPick || !m.geometry || m.geometry.type !== 'BoxGeometry') return;
+    const gp = m.geometry.parameters, hx = gp.width / 2, hy = gp.height / 2, hz = gp.depth / 2, pts = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
+      pts.push(new THREE.Vector3(sx * hx, sy * hy, sz * hz).applyMatrix4(m.matrixWorld));
+    M3.snap.push({ mesh: m, pts });
+  });
+}
+function pickables3D() {
+  const out = [];
+  wallGroup.traverseVisible(o => { if (o.isMesh && !o.userData.noPick) out.push(o); });   // traverseVisible skips cut-away (hidden) walls
+  return out;
+}
+function nearestSnap3D(sx, sy, objs, rc) {
+  const cand = [], v = new THREE.Vector3(), R = 12;
+  for (const e of M3.snap) {
+    if (!deepVisible(e.mesh)) continue;
+    for (const p of e.pts) {
+      v.copy(p).project(camera);
+      if (v.z < -1 || v.z > 1) continue;
+      const px = (v.x * 0.5 + 0.5) * rc.width, py = (-v.y * 0.5 + 0.5) * rc.height;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d <= R) cand.push({ d, p, px, py });
+    }
+  }
+  cand.sort((a, b) => a.d - b.d);
+  for (const c of cand.slice(0, 6)) {                    // skip corners that sit behind a wall (occlusion test)
+    const dir = c.p.clone().sub(camera.position), dist = dir.length();
+    dir.normalize();
+    M3.ray.set(camera.position, dir);
+    M3.ray.far = dist + 1;
+    const h = M3.ray.intersectObjects(objs, false)[0];
+    if (!h || h.distance >= dist - 0.8) return { p: c.p.clone(), sx: c.px, sy: c.py };
+  }
+  return null;
+}
+function pick3D(cx, cy) {
+  if (!renderer || !wallGroup) return null;
+  const rc = renderer.domElement.getBoundingClientRect();
+  const sx = cx - rc.left, sy = cy - rc.top;
+  camera.updateMatrixWorld();
+  M3.ray.setFromCamera(new THREE.Vector2(sx / rc.width * 2 - 1, -(sy / rc.height) * 2 + 1), camera);
+  M3.ray.far = Infinity;
+  const objs = pickables3D();
+  const hit = M3.ray.intersectObjects(objs, false)[0];
+  if (!hit) return null;
+  let res = { p: hit.point.clone(), snapped: false, sx, sy };
+  if (MEAS.snap) {
+    const sn = nearestSnap3D(sx, sy, objs, rc);
+    if (sn) res = { p: sn.p, snapped: true, sx: sn.sx, sy: sn.sy };
+  }
+  return res;
+}
+function doHover3D() {
+  if (!MEAS.on || !M3.last) return;
+  const r = pick3D(M3.last.clientX, M3.last.clientY);
+  M3.hover = r;
+  const m = byId('measSnap3d');
+  if (r && r.snapped) { m.style.display = 'block'; m.style.left = r.sx + 'px'; m.style.top = r.sy + 'px'; }
+  else m.style.display = 'none';
+}
+function initMeasure3D() {
+  const box = byId('measLabels3d');
+  M3.svg = document.createElementNS(NS, 'svg');
+  M3.svg.setAttribute('style', 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none');
+  box.appendChild(M3.svg);
+  M3.ray = new THREE.Raycaster();
+  M3.hover = null; M3.down = null; M3.raf = 0; M3.last = null; M3.liveKey = '';
+  const dom = renderer.domElement;
+  dom.addEventListener('pointerdown', e => { M3.down = { x: e.clientX, y: e.clientY, b: e.button }; });
+  dom.addEventListener('pointerup', e => {
+    const d = M3.down; M3.down = null;
+    if (!MEAS.on || !d || d.b !== 0 || e.button !== 0) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;           // it was a drag (orbit), not a click
+    const r = pick3D(e.clientX, e.clientY);
+    if (!r) { flashMeasHint('Click on a wall, the floor, the ceiling or an object.'); return; }
+    measPlace('3d', '3d', toPlan(r.p));
+  });
+  dom.addEventListener('pointermove', e => {
+    if (!MEAS.on || e.buttons) return;
+    M3.last = e;
+    if (!M3.raf) M3.raf = requestAnimationFrame(() => { M3.raf = 0; doHover3D(); });
+  });
+  dom.addEventListener('pointerleave', () => { M3.hover = null; hideSnapMarker3D(); });
+}
+function rebuildMeasure3DDom() {
+  if (!M3.svg || typeof THREE === 'undefined') return;
+  const box = byId('measLabels3d');
+  M3.svg.replaceChildren();
+  box.querySelectorAll('.meas-lbl').forEach(n => n.remove());
+  M3.labelItems = [];
+  M3.liveLine = mel('line', { stroke: MEAS_COL, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
+  M3.liveLine.style.display = 'none';
+  M3.svg.append(M3.liveLine);
+  MEAS.items.filter(i => i.mode === '3d').forEach(it => {
+    const sel = it.id === MEAS.selected, col = sel ? '#be123c' : MEAS_COL, c = measCalc(it);
+    const line = mel('line', { stroke: col, 'stroke-width': sel ? 3 : 2 });
+    const ca = mel('circle', { r: 4.2, fill: '#ffffff', stroke: col, 'stroke-width': 2 });
+    const cb = mel('circle', { r: 4.2, fill: '#ffffff', stroke: col, 'stroke-width': 2 });
+    M3.svg.append(line, ca, cb);
+    const lbl = document.createElement('div');
+    lbl.className = 'meas-lbl' + (sel ? ' sel' : '');
+    lbl.innerHTML = `<b>${fmtCm(c.dist)}</b><small>${c.comps}</small>`;
+    box.appendChild(lbl);
+    M3.labelItems.push({ a: fromPlan(it.a), b: fromPlan(it.b), line, ca, cb, lbl });
+  });
+  const p = MEAS.pending;
+  if (p && p.mode === '3d') {
+    const ca = mel('circle', { r: 4.2, fill: '#ffffff', stroke: MEAS_COL, 'stroke-width': 2 });
+    M3.svg.append(ca);
+    M3.labelItems.push({ a: fromPlan(p.a), b: null, ca });
+  }
+}
+function proj3(p, w, h) {
+  const v = p.clone().project(camera);
+  return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, ok: v.z > -1 && v.z < 1 };
+}
+// runs every animation frame: re-projects the 3D measurement points onto the screen
+function updateMeasure3D() {
+  if (!M3.svg || !camera) return;
+  const pend = MEAS.pending && MEAS.pending.mode === '3d' ? MEAS.pending : null;
+  const liveOn = MEAS.on && pend && M3.hover;
+  if (!M3.labelItems.length && !liveOn && !M3.liveShown) return;
+  const cont = byId('viewport3d'), w = cont.clientWidth, h = cont.clientHeight;
+  if (!w || !h) return;
+  for (const li of M3.labelItems) {
+    const A = proj3(li.a, w, h);
+    li.ca.setAttribute('cx', A.x); li.ca.setAttribute('cy', A.y);
+    li.ca.style.display = A.ok ? '' : 'none';
+    if (!li.b) continue;
+    const B = proj3(li.b, w, h), show = A.ok && B.ok;
+    li.cb.setAttribute('cx', B.x); li.cb.setAttribute('cy', B.y); li.cb.style.display = B.ok ? '' : 'none';
+    li.line.setAttribute('x1', A.x); li.line.setAttribute('y1', A.y); li.line.setAttribute('x2', B.x); li.line.setAttribute('y2', B.y);
+    li.line.style.display = show ? '' : 'none';
+    li.lbl.style.display = show ? 'block' : 'none';
+    if (show) li.lbl.style.transform = `translate(${(A.x + B.x) / 2}px, ${(A.y + B.y) / 2}px) translate(-50%, -125%)`;
+  }
+  const live = byId('measLive3d');
+  if (liveOn) {
+    const a = fromPlan(pend.a), b = M3.hover.p, A = proj3(a, w, h), B = proj3(b, w, h);
+    if (A.ok && B.ok) {
+      M3.liveLine.setAttribute('x1', A.x); M3.liveLine.setAttribute('y1', A.y); M3.liveLine.setAttribute('x2', B.x); M3.liveLine.setAttribute('y2', B.y);
+      M3.liveLine.style.display = '';
+      const c = measCalc({ mode: '3d', a: pend.a, b: toPlan(b) });
+      const key = fmtCm(c.dist) + c.comps;
+      if (key !== M3.liveKey) { M3.liveKey = key; live.innerHTML = `<b>${fmtCm(c.dist)}</b><small>${c.comps}</small>`; }
+      live.style.display = 'block';
+      live.style.transform = `translate(${(A.x + B.x) / 2}px, ${(A.y + B.y) / 2}px) translate(-50%, -125%)`;
+      M3.liveShown = true;
+      return;
+    }
+  }
+  if (M3.liveLine) M3.liveLine.style.display = 'none';
+  live.style.display = 'none';
+  M3.liveShown = false;
 }
 
 /* ========================= UI EVENTS ========================= */
@@ -1688,10 +2667,11 @@ document.getElementById('resetBtn').addEventListener('click', () => {
   updateAll();
 });
 
-// Units picklist (cm | m + cm | inches | ft + in)
+// Units picklist (cm | m + cm | inches | ft + in) — also drives every measurement label
 document.getElementById('unitSelect').addEventListener('change', e => {
   currentUnit = e.target.value;
   render2D(getState());
+  afterMeasureChange();
 });
 
 const asideGroups = [['asideW1Btn', 'asideW1'], ['asideW2Btn', 'asideW2'], ['asideW3Btn', 'asideW3'], ['asideW4Btn', 'asideW4']];
@@ -1741,7 +2721,7 @@ function setSidebarVisible(show) {
   toggleSidebarBtn.classList.toggle('active', show);
   setTimeout(resize3D, 210);
 }
-function set2dVisible(show) { viewsEl.classList.toggle('hide-2d', !show); toggle2dBtn.classList.toggle('active', show); syncContextControls(); setTimeout(resize3D, 40); }
+function set2dVisible(show) { viewsEl.classList.toggle('hide-2d', !show); toggle2dBtn.classList.toggle('active', show); syncContextControls(); if (show) drawMeasure2D(); setTimeout(resize3D, 40); }
 function set3dVisible(show) { viewsEl.classList.toggle('hide-3d', !show); toggle3dBtn.classList.toggle('active', show); syncContextControls(); setTimeout(resize3D, 40); }
 
 const toggleCutawayBtn = document.getElementById('toggleCutawayBtn');
@@ -1758,6 +2738,323 @@ toggle2dBtn.addEventListener('click', () => set2dVisible(viewsEl.classList.conta
 document.getElementById('min2dBtn').addEventListener('click', () => set2dVisible(false));
 toggle3dBtn.addEventListener('click', () => set3dVisible(viewsEl.classList.contains('hide-3d')));
 document.getElementById('min3dBtn').addEventListener('click', () => set3dVisible(false));
+
+// ---- Measure tool wiring ----
+byId('measureBtn').addEventListener('click', () => setMeasure(!MEAS.on));
+byId('measGoBtn').addEventListener('click', () => byId('measurePanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+byId('measSnapBtn').addEventListener('click', () => {
+  MEAS.snap = !MEAS.snap;
+  byId('measSnapBtn').classList.toggle('active', MEAS.snap);
+  byId('measSnapBtn').textContent = MEAS.snap ? 'Snap: ON' : 'Snap: OFF';
+  MEAS.hover = null; M3.hover = null; hideSnapMarker3D();
+  drawMeasure2D();
+});
+byId('measUndoBtn').addEventListener('click', measUndo);
+byId('measClearBtn').addEventListener('click', measClear);
+byId('measCopyBtn').addEventListener('click', copyMeasures);
+byId('measBody').addEventListener('click', e => {
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  const id = Number(tr.dataset.id);
+  if (e.target.closest('button')) {
+    MEAS.items = MEAS.items.filter(i => i.id !== id);
+    if (MEAS.selected === id) MEAS.selected = null;
+    afterMeasureChange();
+    return;
+  }
+  selectMeasure(id);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (MEAS.pending) { MEAS.pending = null; afterMeasureChange(); }
+  else if (MEAS.on) setMeasure(false);
+});
+window.addEventListener('resize', () => drawMeasure2D());
+initMeasure2D();
+
+/* ========================= EXPORTS FOR HOMESTYLER (DXF · PNG · IFC) =========================
+   Homestyler → Build → Import Floor Plan → Upload Files accepts:
+     JPG/PNG/WEBP (≤ 5 MB each) · DWG/DXF (≤ 10 MB, AutoCAD 2023 or older) · PDF · IFC (1 file).
+   All three exports share ONE plan geometry (cm): origin = SW inner corner, X: West→East, Y: South→North. */
+function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+const wallThicknessCm = () => Math.max(5, Number(document.getElementById('dxfWallT').value) || WALL_T);
+
+// Each side: p0 = start on the INNER face, dir = along the wall, n = outward normal, len = inner length.
+// ops = openings measured along the wall from p0. corner = this wall also covers the corner squares (used by IFC).
+function planSides(s) {
+  const W = s.wall2W, D = s.wallW;
+  return [
+    { name: 'Wall 2 South', p0: [0, 0], dir: [1, 0], n: [0, -1], len: W, corner: true, ops: [] },
+    { name: 'Wall 3 East',  p0: [W, 0], dir: [0, 1], n: [1, 0],  len: D, ops: [] },
+    { name: 'Wall 4 North', p0: [0, D], dir: [1, 0], n: [0, 1],  len: W, corner: true, ops: [
+        { s: 0,        e: s.doorW,              type: 'DOOR',   hinge: 's', sill: 0,            h: s.doorH },          // hinge on the WEST end
+        { s: s.w4WinX, e: s.w4WinX + s.w4WinW,  type: 'WINDOW',             sill: s.w4WinBottom, h: s.w4WinH } ] },
+    { name: 'Wall 1 West',  p0: [0, 0], dir: [0, 1], n: [-1, 0], len: D, ops: [
+        { s: s.w1X, e: s.w1X + s.w1W, type: 'WINDOW', sill: s.winBottom, h: s.w1H },
+        { s: s.w2X, e: s.w2X + s.w2W, type: 'WINDOW', sill: s.winBottom, h: s.w2H } ] }
+  ];
+}
+
+// Door swing symbol: leaf opened 45° INTO the room (so it never lies on a wall line) + arc. Angles in radians.
+function doorSwing(sd, o, swingDeg = 45) {
+  const r = o.e - o.s, hu = o.hinge === 'e' ? o.e : o.s, sg = o.hinge === 'e' ? -1 : 1;
+  const cv = [sd.dir[0] * sg, sd.dir[1] * sg];                 // hinge → latch (along the wall)
+  const iv = [-sd.n[0], -sd.n[1]];                             // into the room
+  const hinge = [sd.p0[0] + sd.dir[0] * hu, sd.p0[1] + sd.dir[1] * hu];
+  const a = swingDeg * Math.PI / 180;
+  const ccw = cv[0] * iv[1] - cv[1] * iv[0] > 0;
+  const aC = Math.atan2(cv[1], cv[0]), aE = aC + (ccw ? a : -a);
+  return { r, hinge, tip: [hinge[0] + r * Math.cos(aE), hinge[1] + r * Math.sin(aE)], a0: ccw ? aC : aE, a1: ccw ? aE : aC };
+}
+
+/* ---------- DXF ----------
+   mode: 'walls'    = closed double-line walls only (safest first try)
+         'openings' = + wall gaps, window sash lines, door leaf + swing arc
+         'full'     = + pillars, cemented almirah, orientation labels (reference / tracing) */
+function exportDXF({ mode = 'walls', unit = 'mm', wallT = WALL_T } = {}) {
+  const s = getState();
+  const W = s.wall2W, D = s.wallW, T = wallT;
+  const KU = { mm: 10, cm: 1, m: 0.01 }[unit] || 10;          // cm -> drawing unit
+  const INSUNITS = { mm: 4, cm: 5, m: 6 }[unit] || 4;
+  const withOpenings = mode !== 'walls';
+  const withStructure = mode === 'full';
+
+  const ents = [];
+  const line = (layer, a, b) => ents.push({ t: 'LINE', layer, a, b });
+  const pt = (sd, u, v) => [sd.p0[0] + sd.dir[0] * u + sd.n[0] * v, sd.p0[1] + sd.dir[1] * u + sd.n[1] * v];
+  const seg = (layer, sd, u1, v1, u2, v2) => line(layer, pt(sd, u1, v1), pt(sd, u2, v2));
+  const clean = (ops, len) => ops.map(o => ({ ...o, s: Math.max(0, o.s), e: Math.min(len, o.e) }))
+                                 .filter(o => o.e - o.s > 0.01).sort((a, b) => a.s - b.s);
+  const merge = ops => { const out = [];
+    ops.forEach(o => { const l = out[out.length - 1];
+      if (l && o.s <= l.e + 0.01) l.e = Math.max(l.e, o.e); else out.push({ s: o.s, e: o.e }); });
+    return out; };
+  const solids = (a, b, gaps) => { const out = []; let cur = a;
+    gaps.forEach(g => { if (g.s > cur) out.push([cur, g.s]); cur = Math.max(cur, g.e); });
+    if (cur < b) out.push([cur, b]);
+    return out; };
+  const norm = deg => ((deg % 360) + 360) % 360;
+
+  planSides(s).forEach(sd => {
+    const ops = withOpenings ? clean(sd.ops, sd.len) : [];
+    const gaps = merge(ops);                                                              // adjacent openings = ONE gap
+    solids(0, sd.len, gaps).forEach(([a, b]) => seg('WALL', sd, a, 0, b, 0));              // inner face
+    solids(-T, sd.len + T, gaps).forEach(([a, b]) => seg('WALL', sd, a, T, b, T));         // outer face
+    gaps.forEach(g => { seg('WALL', sd, g.s, 0, g.s, T); seg('WALL', sd, g.e, 0, g.e, T); });   // end caps, once each
+    ops.forEach(o => {
+      if (o.type === 'WINDOW') { [0, T / 2, T].forEach(v => seg('WINDOW', sd, o.s, v, o.e, v)); return; }
+      const d = doorSwing(sd, o);
+      const hu = o.hinge === 'e' ? o.e : o.s, fu = o.hinge === 'e' ? o.s : o.e;
+      seg('DOOR', sd, hu, 0, fu, 0);                                                       // closed leaf in the opening
+      line('DOOR', d.hinge, d.tip);                                                        // leaf opened 45°
+      ents.push({ t: 'ARC', layer: 'DOOR', c: d.hinge, r: d.r, a0: norm(d.a0 * 180 / Math.PI), a1: norm(d.a1 * 180 / Math.PI) });
+    });
+  });
+
+  if (withStructure) {
+    const rect = (layer, x1, y1, x2, y2) => {
+      line(layer, [x1, y1], [x2, y1]); line(layer, [x2, y1], [x2, y2]);
+      line(layer, [x2, y2], [x1, y2]); line(layer, [x1, y2], [x1, y1]); };
+    if (s.pillarW > 0 && s.pillarD > 0) rect('COLUMN', W - s.pillarW, 0, W, s.pillarD);                    // SE pillar
+    if (s.w3PillarW > 0 && s.w3PillarD > 0) rect('COLUMN', W - s.w3PillarD, D - s.w3PillarW, W, D);        // NE pillar
+    rect('ALMIRAH', s.almX, D - s.almD, s.almX + s.almLeftW, D);                                           // cemented almirah: left wall
+    rect('ALMIRAH', W - s.almRightW, D - s.almD, W, D);                                                    // right wall
+    rect('ALMIRAH', s.almX + s.almLeftW, D - s.almInnerD, W - s.almRightW, D);                             // inner shelves
+    const label = (str, x, y) => ents.push({ t: 'TEXT', layer: 'NOTES', c: [x, y], h: 12, str });
+    label('W4 NORTH', W / 2 - 40, D + T + 15); label('W2 SOUTH', W / 2 - 40, -T - 30);
+    label('W1 WEST', -T - 100, D / 2);         label('W3 EAST', W + T + 10, D / 2);
+  }
+
+  // drawing extents
+  const xs = [], ys = [];
+  ents.forEach(e => {
+    if (e.t === 'LINE') { xs.push(e.a[0], e.b[0]); ys.push(e.a[1], e.b[1]); }
+    else if (e.t === 'ARC') { xs.push(e.c[0] - e.r, e.c[0] + e.r); ys.push(e.c[1] - e.r, e.c[1] + e.r); }
+    else { xs.push(e.c[0], e.c[0] + e.str.length * e.h * 0.8); ys.push(e.c[1], e.c[1] + e.h); }
+  });
+
+  const COLORS = { '0': 7, WALL: 7, WINDOW: 4, DOOR: 3, COLUMN: 1, ALMIRAH: 6, NOTES: 2 };
+  const used = new Set(ents.map(e => e.layer));
+  const layerNames = ['0', ...Object.keys(COLORS).filter(n => n !== '0' && used.has(n))];
+
+  const g = (code, val) => `${code}\r\n${val}\r\n`;
+  const f = v => (Math.round(v * KU * 10000) / 10000 + 0).toFixed(4);      // cm -> drawing unit; "+ 0" avoids "-0.0000"
+  const Z = '0.0000';
+
+  let out = g(0, 'SECTION') + g(2, 'HEADER')
+    + g(9, '$ACADVER') + g(1, 'AC1009')
+    + g(9, '$INSUNITS') + g(70, INSUNITS)
+    + g(9, '$MEASUREMENT') + g(70, 1)
+    + g(9, '$EXTMIN') + g(10, f(Math.min(...xs))) + g(20, f(Math.min(...ys))) + g(30, Z)
+    + g(9, '$EXTMAX') + g(10, f(Math.max(...xs))) + g(20, f(Math.max(...ys))) + g(30, Z)
+    + g(0, 'ENDSEC');
+  out += g(0, 'SECTION') + g(2, 'TABLES');
+  out += g(0, 'TABLE') + g(2, 'LTYPE') + g(70, 1) + g(0, 'LTYPE') + g(2, 'CONTINUOUS') + g(70, 0)
+       + g(3, 'Solid line') + g(72, 65) + g(73, 0) + g(40, 0.0) + g(0, 'ENDTAB');
+  out += g(0, 'TABLE') + g(2, 'LAYER') + g(70, layerNames.length);
+  layerNames.forEach(n => { out += g(0, 'LAYER') + g(2, n) + g(70, 0) + g(62, COLORS[n]) + g(6, 'CONTINUOUS'); });
+  out += g(0, 'ENDTAB') + g(0, 'ENDSEC');
+  out += g(0, 'SECTION') + g(2, 'BLOCKS') + g(0, 'ENDSEC');
+  out += g(0, 'SECTION') + g(2, 'ENTITIES');
+  ents.forEach(e => {
+    if (e.t === 'LINE')
+      out += g(0, 'LINE') + g(8, e.layer) + g(10, f(e.a[0])) + g(20, f(e.a[1])) + g(30, Z) + g(11, f(e.b[0])) + g(21, f(e.b[1])) + g(31, Z);
+    else if (e.t === 'ARC')
+      out += g(0, 'ARC') + g(8, e.layer) + g(10, f(e.c[0])) + g(20, f(e.c[1])) + g(30, Z) + g(40, f(e.r)) + g(50, e.a0.toFixed(3)) + g(51, e.a1.toFixed(3));
+    else
+      out += g(0, 'TEXT') + g(8, e.layer) + g(10, f(e.c[0])) + g(20, f(e.c[1])) + g(30, Z) + g(40, f(e.h)) + g(1, e.str);
+  });
+  out += g(0, 'ENDSEC') + g(0, 'EOF');
+
+  downloadBlob(`room_layout_${mode}_${unit}.dxf`, new Blob([out], { type: 'application/dxf' }));
+}
+
+/* ---------- PNG plan (fallback for Homestyler "Upload Image": clean black walls on white, 6 px per cm) ---------- */
+function exportPlanPNG() {
+  const s = getState(), T = wallThicknessCm(), W = s.wall2W, D = s.wallW;
+  const sc = 6, pad = 90;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round((W + 2 * T) * sc + 2 * pad);
+  cv.height = Math.round((D + 2 * T) * sc + 2 * pad);
+  const c = cv.getContext('2d');
+  const X = x => pad + (x + T) * sc, Y = y => cv.height - pad - (y + T) * sc;        // cm -> px, north up
+  const path = pts => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); };
+
+  c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = '#000'; path([[-T, -T], [W + T, -T], [W + T, D + T], [-T, D + T]]); c.fill();   // wall band
+  c.fillStyle = '#fff'; path([[0, 0], [W, 0], [W, D], [0, D]]); c.fill();                        // room
+  c.strokeStyle = '#000'; c.lineJoin = 'round';
+
+  planSides(s).forEach(sd => {
+    const P = (u, v) => [sd.p0[0] + sd.dir[0] * u + sd.n[0] * v, sd.p0[1] + sd.dir[1] * u + sd.n[1] * v];
+    sd.ops.forEach(o => {
+      c.fillStyle = '#fff'; path([P(o.s, -0.2), P(o.e, -0.2), P(o.e, T + 0.2), P(o.s, T + 0.2)]); c.fill();   // cut the opening
+      if (o.type === 'WINDOW') {
+        c.lineWidth = 3;
+        [0, T / 2, T].forEach(v => { path([P(o.s, v), P(o.e, v)]); c.stroke(); });
+      } else {
+        const d = doorSwing(sd, o);
+        c.lineWidth = 5; path([d.hinge, d.tip]); c.stroke();
+        const arc = [];
+        for (let i = 0; i <= 24; i++) { const a = d.a0 + (d.a1 - d.a0) * i / 24; arc.push([d.hinge[0] + d.r * Math.cos(a), d.hinge[1] + d.r * Math.sin(a)]); }
+        c.lineWidth = 2; path(arc); c.stroke();
+      }
+    });
+  });
+  cv.toBlob(b => downloadBlob('room_plan.png', b), 'image/png');
+}
+
+/* ---------- IFC2X3 (BETA — hand-built, untested in Homestyler) ----------
+   Four walls (extruded rectangles, full ceiling height), floor slab, and door + windows as real openings
+   (sill heights / sizes from the form). Units: millimetres. Same origin/axes as the DXF. */
+function exportIFC() {
+  const s = getState();
+  const T = wallThicknessCm(), W = s.wall2W, D = s.wallW, H = s.wallH, SLAB = 15;
+  const L = [];
+  const add = str => { L.push(`#${L.length + 1}=${str};`); return `#${L.length}`; };
+  const R = v => { const x = Math.round(v * 1000) / 1000; return Number.isInteger(x) ? `${x}.` : `${x}`; };   // STEP real
+  const mm = v => R(v * 10);                                                                                     // cm -> mm
+  const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+  const guid = () => {
+    let n = 0n;
+    crypto.getRandomValues(new Uint8Array(16)).forEach(b => { n = (n << 8n) | BigInt(b); });
+    let out = '';
+    for (let i = 0; i < 22; i++) { out = B64[Number(n & 63n)] + out; n >>= 6n; }
+    return `'${out}'`;
+  };
+  const dr = (x, y, z) => add(`IFCDIRECTION((${R(x)},${R(y)},${R(z)}))`);
+  const p3 = (x, y, z) => add(`IFCCARTESIANPOINT((${mm(x)},${mm(y)},${mm(z)}))`);
+  const p2 = (x, y) => add(`IFCCARTESIANPOINT((${mm(x)},${mm(y)}))`);
+  const ax3 = (loc, axis = '$', ref = '$') => add(`IFCAXIS2PLACEMENT3D(${loc},${axis},${ref})`);
+  const place = (relTo, ax) => add(`IFCLOCALPLACEMENT(${relTo},${ax})`);
+
+  // header entities
+  const person = add(`IFCPERSON($,'User',$,$,$,$,$,$)`);
+  const org = add(`IFCORGANIZATION($,'Room Layout',$,$,$)`);
+  const po = add(`IFCPERSONANDORGANIZATION(${person},${org},$)`);
+  const app = add(`IFCAPPLICATION(${org},'1.0','Room Layout HTML','RoomLayoutHTML')`);
+  const oh = add(`IFCOWNERHISTORY(${po},${app},$,.ADDED.,$,$,$,${Math.floor(Date.now() / 1000)})`);
+  const units = add(`IFCUNITASSIGNMENT((${[
+    add(`IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)`),
+    add(`IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)`),
+    add(`IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)`),
+    add(`IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)`)].join(',')}))`);
+  const zD = dr(0, 0, 1), xD = dr(1, 0, 0);
+  const world = ax3(p3(0, 0, 0), zD, xD);
+  const ctx = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${world},$)`);
+  const bodyCtx = add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
+  const axisCtx = add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Axis','Model',*,*,*,*,${ctx},$,.GRAPH_VIEW.,$)`);
+
+  // spatial structure
+  const project = add(`IFCPROJECT(${guid()},${oh},'Room Layout',$,$,$,$,(${ctx}),${units})`);
+  const sitePl = place('$', ax3(p3(0, 0, 0)));
+  const site = add(`IFCSITE(${guid()},${oh},'Site',$,$,${sitePl},$,$,.ELEMENT.,$,$,$,$,$)`);
+  const bldPl = place(sitePl, ax3(p3(0, 0, 0)));
+  const building = add(`IFCBUILDING(${guid()},${oh},'Building',$,$,${bldPl},$,$,.ELEMENT.,$,$,$)`);
+  const stoPl = place(bldPl, ax3(p3(0, 0, 0)));
+  const storey = add(`IFCBUILDINGSTOREY(${guid()},${oh},'Level 1',$,$,${stoPl},$,$,.ELEMENT.,0.)`);
+  add(`IFCRELAGGREGATES(${guid()},${oh},$,$,${project},(${site}))`);
+  add(`IFCRELAGGREGATES(${guid()},${oh},$,$,${site},(${building}))`);
+  add(`IFCRELAGGREGATES(${guid()},${oh},$,$,${building},(${storey}))`);
+
+  // geometry helpers: rectangle (centre cx,cy in the product's local XY) extruded along local +Z
+  const extrude = (cx, cy, xDim, yDim, depth) => {
+    const prof = add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${add(`IFCAXIS2PLACEMENT2D(${p2(cx, cy)},$)`)},${mm(xDim)},${mm(yDim)})`);
+    const solid = add(`IFCEXTRUDEDAREASOLID(${prof},${ax3(p3(0, 0, 0))},${zD},${mm(depth)})`);
+    return add(`IFCSHAPEREPRESENTATION(${bodyCtx},'Body','SweptSolid',(${solid}))`);
+  };
+  const pds = reps => add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${reps.join(',')}))`);
+
+  const members = [];
+  planSides(s).forEach(sd => {
+    const x = sd.dir;
+    const nS = sd.n[0] * -x[1] + sd.n[1] * x[0];                 // outward side relative to local +Y (= Z × X): +1 or -1
+    const u0 = sd.corner ? -T : 0, u1 = sd.corner ? sd.len + T : sd.len;
+    const wallPl = place(stoPl, ax3(p3(sd.p0[0], sd.p0[1], 0), zD, dr(x[0], x[1], 0)));
+    const axisRep = add(`IFCSHAPEREPRESENTATION(${axisCtx},'Axis','Curve2D',(${add(`IFCPOLYLINE((${p2(u0, nS * T / 2)},${p2(u1, nS * T / 2)}))`)}))`);
+    const bodyRep = extrude((u0 + u1) / 2, nS * T / 2, u1 - u0, T, H);
+    const wall = add(`IFCWALLSTANDARDCASE(${guid()},${oh},'${sd.name}',$,$,${wallPl},${pds([axisRep, bodyRep])},$)`);
+    members.push(wall);
+
+    sd.ops.forEach(o => {
+      const w = o.e - o.s, isDoor = o.type === 'DOOR';
+      const opPl = place(wallPl, ax3(p3(o.s, 0, o.sill), zD, dr(1, 0, 0)));
+      const opening = add(`IFCOPENINGELEMENT(${guid()},${oh},'Opening',$,$,${opPl},${pds([extrude(w / 2, nS * T / 2, w, T + 2, o.h)])},$)`);
+      add(`IFCRELVOIDSELEMENT(${guid()},${oh},$,$,${wall},${opening})`);
+      const fillPl = place(opPl, ax3(p3(0, 0, 0)));
+      const fill = add(`${isDoor ? 'IFCDOOR' : 'IFCWINDOW'}(${guid()},${oh},'${isDoor ? 'Door' : 'Window'}',$,$,${fillPl},${pds([extrude(w / 2, nS * T / 2, w, 5, o.h)])},$,${mm(o.h)},${mm(w)})`);
+      add(`IFCRELFILLSELEMENT(${guid()},${oh},$,$,${opening},${fill})`);
+      members.push(fill);
+    });
+  });
+
+  const slabPl = place(stoPl, ax3(p3(0, 0, -SLAB)));
+  members.push(add(`IFCSLAB(${guid()},${oh},'Floor',$,$,${slabPl},${pds([extrude(W / 2, D / 2, W + 2 * T, D + 2 * T, SLAB)])},$,.FLOOR.)`));
+  add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid()},${oh},$,$,(${members.join(',')}),${storey})`);
+
+  const stamp = new Date().toISOString().slice(0, 19);
+  const text = ['ISO-10303-21;', 'HEADER;',
+    "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');",
+    `FILE_NAME('room_layout.ifc','${stamp}',('Room Layout'),('Room Layout'),'Room Layout HTML','Room Layout HTML','');`,
+    "FILE_SCHEMA(('IFC2X3'));", 'ENDSEC;', 'DATA;', ...L, 'ENDSEC;', 'END-ISO-10303-21;'].join('\r\n') + '\r\n';
+  downloadBlob('room_layout.ifc', new Blob([text], { type: 'application/x-step' }));
+}
+
+document.getElementById('exportDxfBtn').addEventListener('click', () => exportDXF({
+  mode: document.getElementById('dxfMode').value,
+  unit: document.getElementById('dxfUnit').value,
+  wallT: wallThicknessCm()
+}));
+document.getElementById('exportPngBtn').addEventListener('click', exportPlanPNG);
+document.getElementById('exportIfcBtn').addEventListener('click', () => {
+  try { exportIFC(); } catch (err) { alert('IFC export failed: ' + err.message); }
+});
 
 syncContextControls();
 init3D();
